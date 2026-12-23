@@ -15,6 +15,8 @@ GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "").lower()
 ADMIN_PAROL = os.getenv("ADMIN_PAROL", "")
+PEXELS_KEY = os.getenv("PEXELS_KEY", "")   # ixtiyoriy: slayd rasmlari uchun
+TG_TOKEN = os.getenv("TG_TOKEN", "")       # ixtiyoriy: Telegram bot
 KARTA = os.getenv("KARTA", "")          # balans to'ldirish sahifasida ko'rinadi
 ALOQA = os.getenv("ALOQA", "")          # masalan @username
 HTTPS = os.getenv("HTTPS", "0") == "1"  # sayt https orqali ochilsa 1
@@ -22,22 +24,32 @@ HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 MALUMOT = Path(os.getenv("MALUMOT", str(PAPKA / "malumot")))   # baza va tayyor fayllar
 
-SOVGA = 0               # yangi foydalanuvchi balansiga bepul so'm
+SOVGA = 2000            # yangi foydalanuvchiga sovg'a, so'm
+TAKLIF = 1000           # taklif qilingan do'st birinchi marta balans to'ldirsa, taklif qilganga beriladi
+KUCHLI = 1.5            # "Kuchli" tarif narxi standartdan necha barobar
 SAQLASH_KUN = 30        # tayyor fayllar necha kun turadi
 
-# hajm: nomi -> (so'z yoki slayd yoki savol soni, narxi so'mda)
+# hajm: nomi -> (so'z, slayd yoki savol soni, narxi so'mda)
 TURLAR = {
-    "slayd":    dict(nom="Slayd", hajm={"8 slayd": (8, 7000), "12 slayd": (12, 10000), "18 slayd": (18, 15000)}),
-    "mustaqil": dict(nom="Mustaqil ish", hajm={"5-7 bet": (1700, 7000), "10-12 bet": (3200, 12000)}),
-    "referat":  dict(nom="Referat", hajm={"8-10 bet": (2500, 9000), "15-18 bet": (4700, 15000)}),
-    "kurs":     dict(nom="Kurs ishi", hajm={"20-25 bet": (6500, 35000), "30-35 bet": (9500, 49000)}),
-    "maqola":   dict(nom="Maqola", hajm={"4-6 bet": (1600, 12000), "8-10 bet": (2900, 18000)}),
-    "ilmiy":    dict(nom="Ilmiy tezis", hajm={"3-4 bet": (1000, 9000), "6-8 bet": (2200, 15000)}),
-    "loyiha":   dict(nom="Loyiha ishi", hajm={"4-6 bet": (1400, 7000), "8-10 bet": (2600, 12000)}),
-    "test":     dict(nom="Test", hajm={"10 savol": (10, 3000), "20 savol": (20, 5000), "30 savol": (30, 7000)}),
-    "krossvord": dict(nom="Krossvord", hajm={"10 so'z": (10, 4000), "15 so'z": (15, 5000)}),
+    "slayd":    dict(nom="Slayd", hajm={"6 slayd": (6, 1990), "8 slayd": (8, 2990), "12 slayd": (12, 4490), "18 slayd": (18, 6490)}),
+    "mustaqil": dict(nom="Mustaqil ish", hajm={"5-7 bet": (1700, 3990), "10-12 bet": (3200, 5990)}),
+    "referat":  dict(nom="Referat", hajm={"8-10 bet": (2500, 4990), "15-18 bet": (4700, 7990)}),
+    "kurs":     dict(nom="Kurs ishi", hajm={"20-25 bet": (6500, 14990), "30-35 bet": (9500, 19990)}),
+    "maqola":   dict(nom="Maqola", hajm={"4-6 bet": (1600, 5990), "8-10 bet": (2900, 8990)}),
+    "ilmiy":    dict(nom="Ilmiy tezis", hajm={"3-4 bet": (1000, 4990), "6-8 bet": (2200, 6990)}),
+    "loyiha":   dict(nom="Loyiha ishi", hajm={"4-6 bet": (1400, 3990), "8-10 bet": (2600, 5990)}),
+    "dars":     dict(nom="Dars ishlanmasi", hajm={"45 daqiqa": (45, 2990), "80 daqiqa": (80, 3990)}),
+    "test":     dict(nom="Test", hajm={"10 savol": (10, 2000), "20 savol": (20, 3000), "30 savol": (30, 4000)}),
+    "krossvord": dict(nom="Krossvord", hajm={"10 so'z": (10, 2000), "15 so'z": (15, 3000)}),
 }
-TILLAR = {"uz": "O'zbek (lotin)", "uzk": "O'zbek (kirill)", "kaa": "Qoraqalpoq (lotin)", "ru": "Rus", "en": "Ingliz"}
+KUCHLI_TUR = ("mustaqil", "referat", "kurs", "maqola", "ilmiy", "loyiha")
+TILLAR = {"uz": "O'zbek (lotin)", "uzk": "O'zbek (kirill)", "kaa": "Qoraqalpoq (lotin)", "ru": "Rus", "en": "Ingliz", "kk": "Qozoq", "ky": "Qirg'iz", "tg": "Tojik", "de": "Nemis", "fr": "Fransuz"}
+
+
+def narx(tur, hajm, tarif="standart"):
+    n = TURLAR[tur]["hajm"][hajm][1]
+    return int(round(n * KUCHLI, -2)) - 10 if tarif == "kuchli" and tur in KUCHLI_TUR else n
+
 
 # har dizayn: fon rangi, urg'u, och fon, tuzilishi (toza | yon | band)
 DIZAYN = {

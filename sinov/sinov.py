@@ -27,6 +27,13 @@ async def main():
         r = await c.get("/api/" + y)
         assert r.status == kod, (y, r.status, await r.text())
         return await r.json()
+    def F(*d, fayl=None, **k):
+        f = FormData(default_to_multipart=True)
+        for x, y in {**{a: b for z in d for a, b in z.items()}, **k}.items():
+            f.add_field(x, str(y))
+        if fayl:
+            f.add_field("fayl", fayl[1], filename=fayl[0])
+        return f
     await P(a, "kirish", {"login": "ali", "parol": "12345678", "yangi": True}, 403, {})
     await P(a, "kirish", {"login": "ali", "parol": "123", "yangi": True}, 400)
     await P(a, "kirish", {"login": "ali", "parol": "12345678", "yangi": True})
@@ -34,8 +41,8 @@ async def main():
     await P(b, "kirish", {"login": "ali", "parol": "87654321"}, 400)
     await P(b, "kirish", {"login": "admin", "parol": "admin12345", "yangi": True}, 400)
     await P(adm, "kirish", {"login": "admin", "parol": "admin12345"})
-    T = {"tur": "test", "til": "uz", "hajm": "10 savol", "mavzu": "Bozor"}
-    await P(a, "test", T, 402)
+    T0 = {"tur": "test", "til": "uz", "hajm": "10 savol", "mavzu": "Bozor"}
+    await P(a, "test", F(T0, hajm="30 savol"), 402)
     await P(a, "toldirish", {"summa": -5}, 400)
     i = (await P(a, "toldirish", {"summa": 500000}))["id"]
     await G(a, "admin", 403)
@@ -43,7 +50,7 @@ async def main():
     await P(adm, "admin/toldirish", {"id": i, "ha": True})
     await P(adm, "admin/toldirish", {"id": i, "ha": True}, 400)
     bal = lambda: baza.bitta("SELECT balans FROM odam WHERE login='ali'")[0]
-    assert bal() == 500000
+    assert bal() == 502000
 
     async def kut(i):
         for _ in range(400):
@@ -76,31 +83,91 @@ async def main():
     assert (await rejali("mustaqil", ozim="1"))["holat"] == "tayyor"
     assert (await rejali("loyiha", mavzu="", fayl=("a.png", b"x" * 5_000_000), muqova="1"))["holat"] == "tayyor"
     f = FormData(default_to_multipart=True)
-    for x, y in dict(T, tur="referat", hajm="8-10 bet").items():
+    for x, y in dict(T0, tur="referat", hajm="8-10 bet").items():
         f.add_field(x, y)
     f.add_field("fayl", b"x" * 14 * 2**20, filename="a.png")
     await P(a, "reja", f, 413)
+    # kuchli tarif, snoska
+    z = bal()
+    x = await rejali("kurs", tarif="kuchli", snoska="1", til="de")
+    assert x["holat"] == "tayyor" and z - bal() == S.narx("kurs", "20-25 bet", "kuchli") > S.narx("kurs", "20-25 bet")
     # chiqmagan ish: pul qaytadi
     z = bal()
-    x = await kut((await P(a, "test", T | {"mavzu": "XATO"}))["id"])
+    x = await kut((await P(a, "test", F(T0, mavzu="XATO")))["id"])
     assert x["holat"] == "xato" and bal() == z
     # parallel so'rovda ikki marta yechilmaydi
-    r = await asyncio.gather(*[a.post("/api/test", json=T, headers=H) for _ in range(5)])
-    assert sorted(y.status for y in r) == [200, 409, 409, 409, 409] and bal() == z - 3000
-    x = await kut(next([await y.json() for y in r if y.status == 200].__iter__())["id"])
+    r = await asyncio.gather(*[a.post("/api/test", data=F(T0), headers=H) for _ in range(5)])
+    assert sorted(y.status for y in r) == [200, 409, 409, 409, 409] and bal() == z - 2000
+    x = await kut(next(iter([await y.json() for y in r if y.status == 200]))["id"])
     await P(b, f"ish/{x['id']}/havola", {}, 404)
+
+    async def test_yech(savol, rejim, vaqt, ism, tanla):
+        x = await kut((await P(a, "test", F(T0, savol=savol, rejim=rejim, vaqt=vaqt, hajm="20 savol", fayl=("a.png", b"x"))))["id"])
+        h = (await P(a, f"ish/{x['id']}/havola", {}))["havola"]
+        o = await G(b, "ommaviy/" + h)
+        assert "savollar" not in o and o["soni"] == 20
+        u = await P(b, f"ommaviy/{h}/boshla", {"ism": ism})
+        while not u["tugadi"]:
+            s = u["savol"]
+            assert not {"t", "j", "i"} & set(s)
+            y = x["natija"]["savollar"][s["n"]]
+            r = await P(b, "yech/" + u["urinish"], {"n": s["n"], "a": tanla(y)})
+            assert ("ok" in r) == (rejim == "mashq")
+            await P(b, "yech/" + u["urinish"], {"n": s["n"], "a": 0}, 409)
+            u = await G(b, "yech/" + u["urinish"])
+        return x, h, u
+    togri = lambda y: "INFLATSIYA!" if y["tur"] == "o" else y["t"]
+    x, h, u = await test_yech("a", "mashq", 0, "Olim Karimov", togri)
+    assert u["ball"] == 20, u
+    x, h, u = await test_yech("a", "imtihon", 30, "Olim Karimov", lambda y: togri(y) if y["tur"] == "v" else None)
+    assert u["ball"] == 10
+    await P(b, f"ommaviy/{h}/boshla", {"ism": "olim  KARIMOV"}, 409)
+    n = await G(a, f"ish/{x['id']}/natijalar")
+    assert n["odam"][0]["ball"] == 10 and n["xato"][0]["foiz"] == 100
+    await G(b, f"ish/{x['id']}/natijalar", 404)
+    await P(a, f"ish/{x['id']}/amal", {"amal": "savol_ochir", "n": 0}, 400)
+    await P(b, f"ish/{x['id']}/amal", {"amal": "natija_ochir", "kalit": u["urinish"]}, 404)
+    await P(a, f"ish/{x['id']}/amal", {"amal": "natija_ochir", "kalit": u["urinish"]})
+    await P(a, f"ish/{x['id']}/amal", {"amal": "savol_ochir", "n": 0})
+    await P(a, f"ish/{x['id']}/amal", {"amal": "savol_yoz", "n": 0, "s": "Yangi", "v": ["a", "b", "c", "d"], "t": 2, "i": ""})
+    y = (await G(a, f"ish/{x['id']}"))["natija"]["savollar"]
+    assert len(y) == 19 and y[0]["s"] == "Yangi" and y[0]["t"] == 2
+    # vaqt tugasa, to'g'ri javob ham o'tmaydi
+    u = await P(b, f"ommaviy/{h}/boshla", {"ism": "Kech Qolgan"})
+    baza.urinish_yoz(u["urinish"], savol_vaqt=0)
+    assert (await P(b, "yech/" + u["urinish"], {"n": 0, "a": 2}))["kech"] and (await G(b, "yech/" + u["urinish"]))["ball"] == 0
+    for q in ("", "?kalit=1"):
+        assert (await (await a.get(f"/api/ish/{x['id']}/fayl{q}")).read())[:2] == b"PK"
+    assert server.ochiq_togri("o‘simlik", ["O'simlik"]) and not server.ochiq_togri("1991", ["1992"]) and not server.ochiq_togri("", ["a"]) and not server.ochiq_togri("suv", ["sut"])
+    assert (await kut((await P(a, "test", F(T0, tur="dars", hajm="45 daqiqa", sinf="6-sinf")))["id"]))["holat"] == "tayyor"
+    # krossvord
+    x = await kut((await P(a, "test", F(T0, tur="krossvord", hajm="15 so'z")))["id"])
     h = (await P(a, f"ish/{x['id']}/havola", {}))["havola"]
-    o = await G(b, "ommaviy/" + h)
-    assert "t" not in o["natija"]["savollar"][0]
-    k = [s["t"] for s in x["natija"]["savollar"]]
-    assert (await P(b, "ommaviy/" + h, {"javob": k}))["ball"] == 10
-    x = await kut((await P(a, "test", T | {"tur": "krossvord", "hajm": "15 so'z"}))["id"])
-    h = (await P(a, f"ish/{x['id']}/havola", {}))["havola"]
-    assert "h" not in (await G(b, "ommaviy/" + h))["natija"]["katak"][0]
+    u = await P(b, f"ommaviy/{h}/boshla", {"ism": "Olim Karimov"})
+    assert "h" not in u["tor"]["katak"][0]
     n = x["natija"]
-    r = await P(b, "ommaviy/" + h, {"javob": {f"{c['q']}-{c['u']}": c["h"].lower() for c in n["katak"]}})
-    assert len(r["togri"]) == r["jami"]
+    assert (await P(b, "yech/" + u["urinish"], {"harf": f"{n['katak'][0]['q']}-{n['katak'][0]['u']}"}))["harf"] == n["katak"][0]["h"]
+    r = await P(b, "yech/" + u["urinish"], {"javob": {f"{c['q']}-{c['u']}": c["h"].lower() for c in n["katak"]}})
+    assert r["tugadi"] and r["ball"] == r["jami"]
     assert krossvord.harflar("o‘g‘il", "uz") == ["O'", "G'", "I", "L"] and krossvord.harflar("san'at", "uz") == list("SANAT") and not krossvord.harflar("ikki so'z", "uz")
+    # taklif: bonus faqat birinchi to'ldirishda, bir marta
+    kod, z = (await G(a, "profil"))["taklif"], bal()
+    c = TestClient(srv)
+    await P(c, "kirish", {"login": "dost", "parol": "12345678", "yangi": True, "taklif": kod})
+    assert bal() == z
+    for _ in range(2):
+        i = (await P(c, "toldirish", {"summa": 5000}))["id"]
+        await P(adm, "admin/toldirish", {"id": i, "ha": True})
+    assert bal() == z + S.TAKLIF and (await G(a, "profil"))["faol"] == 1
+    # Telegram: ulash va kod bir marta ishlaydi
+    k = baza.ulash_kod(baza.bitta("SELECT id FROM odam WHERE login='ali'")[0])
+    assert baza.tg_ula(k, 777) and not baza.tg_ula(k, 778)
+    k, d = baza.tg_kod(777), TestClient(srv)
+    assert (await P(d, "kirish_kod", {"kod": k}))["odam"]["login"] == "ali"
+    await P(d, "kirish_kod", {"kod": k}, 400)
+    baza.tg_uz(baza.bitta("SELECT id FROM odam WHERE login='ali'")[0])
+    await P(a, "profil", {"eski": "xato", "yangi": "yangiparol"}, 400)
+    await P(a, "profil", {"rol": "oqituvchi"})
     # uzilish
     z = bal()
     baza.ish_boshla(baza.bitta("SELECT id FROM odam WHERE login='ali'")[0], "test", "x", "uz", 1000)
@@ -112,7 +179,7 @@ async def main():
     await P(adm, "admin/parol", {"login": "ali", "parol": "yangiparol"})
     await G(a, "ishlar", 401)
     print("Hammasi o'tdi", json.dumps({"balans": bal()}))
-    for c in (a, b, adm):
-        await c.close()
+    for y in (a, b, adm, c, d):
+        await y.close()
 
 asyncio.run(main())

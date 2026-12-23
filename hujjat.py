@@ -1,11 +1,16 @@
 """Word va PowerPoint fayllarini yasash."""
 import datetime
+import io
 import re
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH as A, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
+from docx.opc.packuri import PackURI
+from docx.opc.part import Part
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
+from PIL import Image
+from xml.sax.saxutils import escape
 from pptx import Presentation
 from pptx.dml.color import RGBColor as PR
 from pptx.enum.shapes import MSO_SHAPE
@@ -24,7 +29,18 @@ SOZ = {
                eni="По горизонтали", boyi="По вертикали", mustaqil="САМОСТОЯТЕЛЬНАЯ РАБОТА", referat="РЕФЕРАТ", kurs="КУРСОВАЯ РАБОТА", loyiha="ПРОЕКТНАЯ РАБОТА"),
     "en": dict(kirish="INTRODUCTION", xulosa="CONCLUSION", adab="REFERENCES", mund="CONTENTS", bob="CHAPTER {}. ", mavzu="Topic", baj="Prepared by", qab="Checked by", guruh="group", kalit="Answers",
                eni="Across", boyi="Down", mustaqil="INDEPENDENT WORK", referat="ESSAY", kurs="COURSE PAPER", loyiha="PROJECT WORK"),
+    "kk": dict(kirish="КІРІСПЕ", xulosa="ҚОРЫТЫНДЫ", adab="ПАЙДАЛАНЫЛҒАН ӘДЕБИЕТТЕР", mund="МАЗМҰНЫ", bob="{}-ТАРАУ. ", mavzu="Тақырыбы", baj="Орындаған", qab="Қабылдаған", guruh="топ", kalit="Жауаптар",
+               eni="Көлденең", boyi="Тігінен", mustaqil="ӨЗІНДІК ЖҰМЫС", referat="РЕФЕРАТ", kurs="КУРСТЫҚ ЖҰМЫС", loyiha="ЖОБАЛЫҚ ЖҰМЫС"),
+    "ky": dict(kirish="КИРИШҮҮ", xulosa="КОРУТУНДУ", adab="КОЛДОНУЛГАН АДАБИЯТТАР", mund="МАЗМУНУ", bob="{}-БАП. ", mavzu="Темасы", baj="Аткарган", qab="Кабыл алган", guruh="топ", kalit="Жооптор",
+               eni="Туурасынан", boyi="Тигинен", mustaqil="ӨЗ АЛДЫНЧА ИШ", referat="РЕФЕРАТ", kurs="КУРСТУК ИШ", loyiha="ДОЛБООРДУК ИШ"),
+    "tg": dict(kirish="МУҚАДДИМА", xulosa="ХУЛОСА", adab="РӮЙХАТИ АДАБИЁТ", mund="МУНДАРИҶА", bob="БОБИ {}. ", mavzu="Мавзӯъ", baj="Иҷро кард", qab="Қабул кард", guruh="гурӯҳ", kalit="Ҷавобҳо",
+               eni="Уфуқӣ", boyi="Амудӣ", mustaqil="КОРИ МУСТАҚИЛОНА", referat="РЕФЕРАТ", kurs="КОРИ КУРСӢ", loyiha="КОРИ ЛОИҲАВӢ"),
+    "de": dict(kirish="EINLEITUNG", xulosa="FAZIT", adab="LITERATURVERZEICHNIS", mund="INHALTSVERZEICHNIS", bob="KAPITEL {}. ", mavzu="Thema", baj="Vorgelegt von", qab="Geprüft von", guruh="Gruppe", kalit="Lösungen",
+               eni="Waagerecht", boyi="Senkrecht", mustaqil="SELBSTSTÄNDIGE ARBEIT", referat="REFERAT", kurs="KURSARBEIT", loyiha="PROJEKTARBEIT"),
+    "fr": dict(kirish="INTRODUCTION", xulosa="CONCLUSION", adab="BIBLIOGRAPHIE", mund="SOMMAIRE", bob="CHAPITRE {}. ", mavzu="Sujet", baj="Présenté par", qab="Vérifié par", guruh="groupe", kalit="Réponses",
+               eni="Horizontalement", boyi="Verticalement", mustaqil="TRAVAIL PERSONNEL", referat="EXPOSÉ", kurs="MÉMOIRE DE COURS", loyiha="PROJET"),
 }
+QARANG = {"uz": "Qarang", "uzk": "Қаранг", "kaa": "Qarań", "ru": "См.", "en": "See", "kk": "Қараңыз", "ky": "Караңыз", "tg": "Нигаред", "de": "Siehe", "fr": "Voir"}
 
 def toza(s):
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(s or ""))
@@ -42,6 +58,51 @@ def _bet_raqam(sek):
         else:
             e.text = m
         r._r.append(e)
+
+def _maydon(p, kod, matn, eskirgan):
+    """Word maydoni: masalan PAGEREF. eskirgan=True bo'lsa Word ochilganda o'zi hisoblaydi."""
+    f = OxmlElement("w:fldSimple")
+    f.set(qn("w:instr"), kod)
+    if eskirgan:
+        f.set(qn("w:dirty"), "true")
+    r, x = OxmlElement("w:r"), OxmlElement("w:t")
+    x.text = matn
+    r.append(x)
+    f.append(r)
+    p._p.append(f)
+
+def _xatchop(p, n):
+    a, b = OxmlElement("w:bookmarkStart"), OxmlElement("w:bookmarkEnd")
+    a.set(qn("w:id"), str(n))
+    a.set(qn("w:name"), f"_Toc{n:04d}")
+    b.set(qn("w:id"), str(n))
+    p._p.insert(1 if p._p.pPr is not None else 0, a)
+    p._p.append(b)
+
+class Snoska:
+    """Haqiqiy Word snoskalari (sahifa osti izohi)."""
+    def __init__(self, d):
+        self.d, self.x = d, []
+
+    def qosh(self, p, matn):
+        self.x.append(matn)
+        r = p.add_run()
+        r.font.superscript = True
+        e = OxmlElement("w:footnoteReference")
+        e.set(qn("w:id"), str(len(self.x)))
+        r._r.append(e)
+
+    def yoz(self):
+        if not self.x:
+            return
+        sh = '<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>{}<w:sz w:val="20"/>{}</w:rPr>'
+        q = "".join(f'<w:footnote w:type="{t}" w:id="{i}"><w:p><w:r><w:{e}/></w:r></w:p></w:footnote>' for t, i, e in (("separator", -1, "separator"), ("continuationSeparator", 0, "continuationSeparator")))
+        for n, m in enumerate(self.x, 1):
+            q += (f'<w:footnote w:id="{n}"><w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:r>{sh.format("", "<w:vertAlign w:val=" + chr(34) + "superscript" + chr(34) + "/>")}<w:footnoteRef/></w:r>'
+                  f'<w:r>{sh.format("", "")}<w:t xml:space="preserve"> {escape(toza(m))}</w:t></w:r></w:p></w:footnote>')
+        xml = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">{q}</w:footnotes>'
+        part = Part(PackURI("/word/footnotes.xml"), "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml", xml.encode(), self.d.part.package)
+        self.d.part.relate_to(part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes")
 
 def bolimlar(tur, r, til):
     """[(daraja, sarlavha, matn)]"""
@@ -103,6 +164,8 @@ def word(tur, r, til, titul, yol, betlar=None, muqova=True):
     t = (titul + [""] * 5)[:5]        # OTM, fakultet, guruh, talaba, o'qituvchi
     mavzu, chiz = toza(r.get("mavzu")), "______________________"
     q = bolimlar(tur, r, til)
+    ad = [re.sub(r"^\d+[.)]\s*", "", toza(x)) for x in r.get("adabiyotlar") or [] if x]
+    sn = Snoska(d)
     if ilmiy:
         par(mavzu.upper(), A.CENTER, True, False)
         par(t[3] or chiz, A.RIGHT, True, False)
@@ -130,8 +193,10 @@ def word(tur, r, til, titul, yol, betlar=None, muqova=True):
         s.first_page_footer.paragraphs[0].alignment = A.CENTER
         s.first_page_footer.paragraphs[0].add_run(str(datetime.date.today().year))
         par(z["mund"], A.CENTER, True, False).paragraph_format.page_break_before = True
-        for dar, nom, _ in q + [(1, z["adab"], None)]:
-            p = par(nom + (f"\t{betlar[nom]}" if betlar and nom in betlar else ""), A.LEFT, False, False)
+        for n, (dar, nom, _) in enumerate(q + [(1, z["adab"], None)], 1):
+            p = par(nom + "\t", A.LEFT, False, False)
+            bor = betlar and nom in betlar
+            _maydon(p, f" PAGEREF _Toc{n:04d} \\h ", str(betlar[nom]) if bor else "", not bor)
             p.paragraph_format.left_indent = Cm(1 if dar == 2 else 0)
             p.paragraph_format.right_indent = Cm(1)
             p.paragraph_format.tab_stops.add_tab_stop(Cm(16.4), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
@@ -141,17 +206,24 @@ def word(tur, r, til, titul, yol, betlar=None, muqova=True):
     for n, (dar, nom, m) in enumerate(q):
         h = d.add_heading(nom, dar)
         h.alignment = A.CENTER if dar == 1 else A.LEFT
+        _xatchop(h, n + 1)
         h.paragraph_format.page_break_before = dar == 1 and not ilmiy and muqova and (tur == "kurs" or n == 0)
         for a in (m or "").split("\n"):
-            if a.strip():
-                par(a.strip())
-    ad = [toza(x) for x in r.get("adabiyotlar") or [] if x]
+            if not a.strip():
+                continue
+            bolak = re.split(r"\s*\[\[(\d+)\]\]", a.strip())
+            p = par(bolak[0])
+            for k in range(1, len(bolak), 2):
+                if 0 < int(bolak[k]) <= len(ad):
+                    sn.qosh(p, f"{QARANG[til]}: {ad[int(bolak[k]) - 1]}")
+                p.add_run(toza(bolak[k + 1]))
     h = d.add_heading(z["adab"], 1)
     h.alignment = A.CENTER
+    _xatchop(h, len(q) + 1)
     h.paragraph_format.page_break_before = not ilmiy and muqova
     for n, x in enumerate(ad, 1):
-        x = re.sub(r"^\d+[.)]\s*", "", x)
         par(f"{n}. {x}", chek=False)
+    sn.yoz()
     d.save(yol)
     return [x[1] for x in q] + [z["adab"]]
 
@@ -175,17 +247,70 @@ def oddiy_word(sarlavha, yol, ichi):
     ichi(d, par)
     d.save(yol)
 
-def test_word(mavzu, til, savollar, yol):
+def test_word(mavzu, til, savollar, yol, kalit):
+    """kalit=False: o'quvchi varaqasi, True: o'qituvchi uchun javoblar."""
     def ichi(d, par):
+        if kalit:
+            for n, x in enumerate(savollar, 1):
+                j = " / ".join(x["j"]) if x.get("tur") == "o" else f"{'ABCD'[x['t']]}) {x['v'][x['t']]}"
+                par(f"{n}. {j}", True, 6, True)
+                if x["i"]:
+                    par(x["i"])
+            return
+        par(f"{SOZ[til]['baj']}: ______________________________   {SOZ[til]['guruh']}: ____________", oldin=6)
         for n, x in enumerate(savollar, 1):
             par(f"{n}. {x['s']}", True, 10, True)
+            if x.get("tur") == "o":
+                par("______________________________________________", oldin=4)
+                continue
             for i, v in enumerate(x["v"]):
-                par(f"{'ABCD'[i]}) {v}", birga=i < 3)
-        d.add_page_break()
-        par(SOZ[til]["kalit"], True)
-        for n, x in enumerate(savollar, 1):
-            par(f"{n}. {'ABCD'[x['t']]}" + (f" – {x['i']}" if x["i"] else ""))
-    oddiy_word(mavzu, yol, ichi)
+                par(f"{'ABCD'[i]}) {v}", birga=i < len(x["v"]) - 1)
+    oddiy_word(f"{mavzu}: {SOZ[til]['kalit'].lower()}" if kalit else mavzu, yol, ichi)
+
+def dars_word(p, r, titul, yol):
+    """Dars ishlanmasi. Sarlavhalar o'qituvchi uchun, matn tanlangan tilda."""
+    def ichi(d, par):
+        def qator(n, m):
+            if m:
+                x = par(f"{n}: ", True, 4)
+                x.add_run(toza(", ".join(map(str, m)) if isinstance(m, list) else m))
+        qator("Fan", p.get("fan"))
+        qator("Sinf yoki kurs", p.get("sinf"))
+        qator("Davomiyligi", p["hajm"])
+        qator("O'qituvchi", titul[4] or titul[3])
+        m = r.get("maqsad") or {}
+        qator("Ta'limiy maqsad", m.get("talimiy"))
+        qator("Tarbiyaviy maqsad", m.get("tarbiyaviy"))
+        qator("Rivojlantiruvchi maqsad", m.get("rivojlantiruvchi"))
+        qator("Kutilgan natija", "; ".join(map(str, r.get("natija") or [])))
+        qator("Usullar", r.get("usul"))
+        qator("Jihozlar", r.get("jihoz"))
+        par("Darsning borishi", True, 12, True)
+        t = d.add_table(1, 4, style="Table Grid")
+        t.autofit = False
+        en = [Cm(3.6), Cm(1.6), Cm(6.6), Cm(5.2)]
+        for c, x in zip(t.rows[0].cells, ("Bosqich", "Vaqt", "O'qituvchi", "O'quvchilar")):
+            c.paragraphs[0].add_run(x).bold = True
+        for b in r["bosqichlar"]:
+            for c, x in zip(t.add_row().cells, (b.get("nom"), f"{b.get('daqiqa')} daq.", b.get("oqituvchi"), b.get("oquvchi"))):
+                c.text = toza(x)
+        for u, w in zip(t.columns, en):
+            u.width = w
+        for q in t.rows:
+            e = OxmlElement("w:cantSplit")
+            q._tr.get_or_add_trPr().append(e)
+            for c, w in zip(q.cells, en):
+                c.width = w
+        par("Yangi mavzu bayoni", True, 12, True)
+        for x in r["bayon"]:
+            par(x, oldin=4).alignment = A.JUSTIFY
+        if r.get("savollar"):
+            par("Mustahkamlash savollari", True, 12, True)
+            for n, x in enumerate(r["savollar"], 1):
+                par(f"{n}. {x}", oldin=2)
+        qator("Baholash", r.get("baholash"))
+        qator("Uyga vazifa", r.get("uyga"))
+    oddiy_word(p["mavzu"], yol, ichi)
 
 def krossvord_word(mavzu, til, k, yol):
     z = SOZ[til]
@@ -229,7 +354,7 @@ def krossvord_word(mavzu, til, k, yol):
         tor(d, True)
     oddiy_word(mavzu, yol, ichi)
 
-def slayd(r, titul, yol, dizayn):
+def slayd(r, titul, yol, dizayn, rasmlar=()):
     tuz = S.DIZAYN[dizayn]["tuz"]
     toq, urg, och = (PR.from_string(x) for x in S.DIZAYN[dizayn]["rang"])
     oq, matn = PR(255, 255, 255), PR(0x2B, 0x2F, 0x36)
@@ -263,6 +388,20 @@ def slayd(r, titul, yol, dizayn):
     def quti(s, x, y, w, h, *a, **k):
         yoz(s.shapes.add_textbox(I(x), I(y), I(w), I(h)), *a, **k)
 
+    def rasm(s, juft, x, y, w, h):
+        """Rasmni ramkaga to'ldirib qirqadi va muallifini yozadi."""
+        b, kim = juft
+        with Image.open(io.BytesIO(b)) as im:
+            W0, H0 = im.size
+        f = s.shapes.add_picture(io.BytesIO(b), I(x), I(y), I(w), I(h))
+        if W0 / H0 > w / h:
+            f.crop_left = f.crop_right = (1 - w / h * H0 / W0) / 2
+        else:
+            f.crop_top = f.crop_bottom = (1 - W0 / (w / h) / H0) / 2
+        return kim
+
+    rasmlar = list(rasmlar) or [None] * (len(r["slaydlar"]) + 1)
+
     def sarlavha(s, x, y, w, h, m, o, c, tik):
         b = s.shapes.title
         b.left, b.top, b.width, b.height = I(x), I(y), I(w), I(h)
@@ -272,9 +411,14 @@ def slayd(r, titul, yol, dizayn):
     t = (titul + [""] * 5)[:5]
     s = yangi(toq)
     shakl(s, 0, 0, .35, 7.5, urg)
-    sarlavha(s, 1.1, 1.5, 11, 2.4, r.get("mavzu", ""), 42, oq, MSO_ANCHOR.BOTTOM)
-    quti(s, 1.1, 4.1, 10.5, 1, [(r.get("tavsif", ""), 20, och, False)])
-    quti(s, 1.1, 6.2, 11, .7, [(" · ".join(x for x in (t[3], t[2], t[0]) if x), 16, och, False)])
+    en = 11
+    if rasmlar[0]:
+        en = 6.6
+        kim = rasm(s, rasmlar[0], 8.133, 0, 5.2, 7.5)
+        quti(s, 1.1, 6.95, 6.6, .35, [(kim, 9, och, False)])
+    sarlavha(s, 1.1, 1.2, en, 2.7, r.get("mavzu", ""), 42 if en > 7 else 36, oq, MSO_ANCHOR.BOTTOM)
+    quti(s, 1.1, 4.1, en, 1.2, [(r.get("tavsif", ""), 20, och, False)])
+    quti(s, 1.1, 6.0, en, .8, [(" · ".join(x for x in (t[3], t[2], t[0]) if x), 16, och, False)])
     for n, x in enumerate(r["slaydlar"], 2):
         ban = [b for b in (x.get("bandlar") or []) if isinstance(b, dict)][:4]
         s = yangi(och)
@@ -294,7 +438,16 @@ def slayd(r, titul, yol, dizayn):
             X0, Y0, W, H = .8, 1.75, 11.73, 4.9
         k, tur = max(1, len(ban)), x.get("tur")
         karta = oq if str(och) != "FFFFFF" else PR(0xF3, 0xF5, 0xF6)
-        if tur == "taqqos" and k == 2 or tur == "bosqich" and not (tuz == "yon" and k == 4):
+        foto = rasmlar[n - 1] if n - 1 < len(rasmlar) else None
+        if foto and tur not in ("taqqos", "bosqich"):
+            iw = 3.7
+            kim = rasm(s, foto, X0 + W - iw, Y0, iw, H - .35)
+            quti(s, X0 + W - iw - .1, Y0 + H - .35, iw + .1, .3, [(kim[:60], 9, matn, False)])
+            h = H / k
+            for i, b in enumerate(ban):
+                shakl(s, X0, Y0 + i * h, .09, h - .25, urg)
+                quti(s, X0 + .25, Y0 + i * h - .05, W - iw - .6, h - .15, [(b.get("b"), 20, toq, True), (b.get("m"), 16 if k > 3 or tuz == "yon" else 18, matn, False)], MSO_ANCHOR.MIDDLE)
+        elif tur == "taqqos" and k == 2 or tur == "bosqich" and not (tuz == "yon" and k == 4):
             w = (W - .35 * (k - 1)) / k
             for i, b in enumerate(ban):
                 X = X0 + i * (w + .35)

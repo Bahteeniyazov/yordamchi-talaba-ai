@@ -2,19 +2,20 @@
 
 Talaba va o'qituvchilar uchun sayt: mavzudan slayd, yozma ish, test va krossvord tayyorlaydi.
 
-| Bo'lim | Natija |
+| Bo'lim | Imkoniyatlar |
 |---|---|
-| Slayd | PowerPoint, 6 xil dizayn, ma'ruzachi izohlari |
-| Mustaqil ish, referat, kurs ishi | Word: titul, bet raqamli mundarija, adabiyotlar |
-| Maqola, ilmiy tezis | Word: annotatsiya va kalit so'zlar |
-| Loyiha ishi | Topshiriq rasmi yoki PDF asosida Word |
-| Test, krossvord | Saytda yechiladi, havola bilan ulashiladi, Word fayli ham bor |
+| Slayd | PowerPoint, 6 dizayn, fotosuratlar (muallifi yoziladi), ma'ruzachi izohlari |
+| Mustaqil ish, referat, kurs ishi, maqola, tezis, loyiha | Word: titul, mundarija, snoska, ikki tarif |
+| Dars ishlanmasi | 45 yoki 80 daqiqa: maqsad, bosqichlar, bayon, uyga vazifa |
+| Test | Variantli, to'g'ri/noto'g'ri, ochiq yoki aralash. Mashq va imtihon rejimi, vaqt, fayldan savol, tahrirlash, natijalar |
+| Krossvord | Havola orqali yechiladi, harf ochish, natijalar, Word |
+| Hisob | Sovg'a balans, do'st taklif qilish, rollar, Telegram orqali kirish va fayl olish (ixtiyoriy) |
 
-Ish tillari: o'zbek (lotin, kirill), qoraqalpoq, rus, ingliz. Avval reja chiqadi, foydalanuvchi uni tahrirlaydi, pul shundan keyin yechiladi. Ish chiqmasa, pul balansga qaytadi.
+Ish tillari: o'zbek (lotin, kirill), qoraqalpoq, rus, ingliz, qozoq, qirg'iz, tojik, nemis, fransuz. Avval reja chiqadi, foydalanuvchi uni tahrirlaydi, pul shundan keyin yechiladi. Ish chiqmasa, pul balansga qaytadi.
 
 ## Ishga tushirish
 
-**Windows:** Python 3.11+ va LibreOffice o'rnating, `ishga_tushir.bat` ni bosing, ochilgan `.env` faylni to'ldiring.
+**Windows:** Python 3.11+ va LibreOffice o'rnating, `pip install -r requirements.txt`, keyin `python windows/boshla.py`. Birinchi marta sozlamalarni o'zi so'raydi. Yangilash: `python windows/yangila.py`.
 
 **Linux yoki macOS:**
 
@@ -31,7 +32,7 @@ docker build -t yordamchi-talaba .
 docker run -d -p 8000:8000 --env-file .env -v talaba:/malumot yordamchi-talaba
 ```
 
-LibreOffice faqat mundarijadagi bet raqamlari uchun kerak. Usiz ham ishlaydi, raqamlar chiqmaydi.
+LibreOffice mundarijadagi bet raqamlarini oldindan hisoblaydi. Usiz raqamlarni Word fayl ochilganda o'zi hisoblaydi.
 
 ## Gemini kalitisiz ko'rish
 
@@ -43,6 +44,8 @@ python sinov/sinov.py    # avtomatik sinov
 ## Sozlash
 
 - Narx, hajm va dizaynlar: `sozlama.py`
+- Slayd rasmlari: `PEXELS_KEY` bo'lsa Pexels, bo'lmasa Wikimedia Commons
+- Telegram: `TG_TOKEN`. Boshqa dasturda ishlayotgan bot tokenini qo'ymang
 - Balans: foydalanuvchi kartaga o'tkazib so'rov yuboradi, administrator `/#/admin` sahifasida tasdiqlaydi
 - Internetga chiqarishda HTTPS (nginx yoki Caddy) ortiga qo'ying va `HTTPS=1` qiling
 - Zaxira: `malumot/` papkasi (baza va fayllar)

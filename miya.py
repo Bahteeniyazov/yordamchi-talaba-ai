@@ -119,6 +119,8 @@ async def ish_yoz(p, mat, boblar, holat):
         r = await sora(a + f"Reja: {umumiy}\nJSON ber: {{{an}\"adabiyotlar\":[\"haqiqatda mavjudligiga ishonching komil bo'lgan {'10-15' if tur == 'kurs' else '5-8'} ta darslik, qonun yoki rasmiy sayt; sahifa va DOI o'ylab topma\"]}}", json_kerak=True)
         return r if isinstance(r, dict) else {}
 
+    manbalar = ""
+
     async def yoz(q):
         nonlocal tayyor
         nima, i, j = q
@@ -131,15 +133,25 @@ async def ish_yoz(p, mat, boblar, holat):
             v = f"«{nom}» qismini yoz (~{har} so'z). Boshqa qismlarga tegishli gapni takrorlama."
             if tur in ("maqola", "ilmiy") and not mat:
                 v += " Muallifning tajriba ma'lumoti berilmagan: natijani to'qima, nazariy tahlil qil, kerakli joyga [muallif ma'lumoti kiritiladi] deb yoz."
+        v += manbalar
         t = await sora(a + f"Umumiy reja: {umumiy}\n\n{v}\nFaqat shu qism matnini ber: sarlavhasiz, abzaslar yangi qatordan.")
+        if p.get("tarif") == "kuchli":
+            await holat(0, f"Tekshirilyapti: {tayyor + 1}/{len(qismlar)} qism")
+            t = await sora(a + f"Sen talabchan muharrirsan. Quyidagi qismni tekshir: mavzudan chetlash, umumiy va quruq gaplar, takror, mantiq va imlo xatolari, asossiz raqam yoki da'volar. "
+                           f"Zaif joylarini qayta yoz, hajmini saqla{', [[raqam]] belgilarini saqla' if manbalar else ''}. Faqat tayyor matnni ber, izohsiz.\n<qism>\n{t}\n</qism>")
         tayyor += 1
         await holat(int(5 + 85 * tayyor / len(qismlar)), f"Yozilyapti: {tayyor}/{len(qismlar)} qism")
         return tozala(t)
 
+    r = None
+    if p.get("snoska"):
+        r = await qoshimcha()
+        r["adabiyotlar"] = [str(x) for x in r.get("adabiyotlar") or []]
+        manbalar = "\nManbalar: " + "; ".join(f"[[{n}]] {x}" for n, x in enumerate(r["adabiyotlar"], 1)) + "\nMavzu shu manbada yoritilgan bo'lsa, tegishli gap oxiriga [[raqam]] qo'y, qismda 1-3 marta. Manbadan iqtibos yoki bet raqami to'qima."
     async with asyncio.TaskGroup() as g:
-        qv = g.create_task(qoshimcha())
+        qv = g.create_task(qoshimcha()) if r is None else None
         vaz = [g.create_task(yoz(q)) for q in qismlar]
-    r = qv.result()
+    r = r or qv.result()
     r["mavzu"], r["boblar"] = p["mavzu"], [{"nom": n, "bolimlar": b} for n, b in boblar]
     r["matn"] = {f"{n}-{i}-{j}": v.result() for (n, i, j), v in zip(qismlar, vaz)}
     return r
@@ -149,10 +161,10 @@ async def slaydlar(p, mat, boblar, holat):
     nomlar = json.dumps([n for n, _ in boblar], ensure_ascii=False)
     r = await sora(asos(p, mat) + f"""Shu sarlavhalar bo'yicha, tartibini va sonini o'zgartirmay slaydlar mazmunini yoz: {nomlar}
 Turlarni almashtirib ishlat:
-- "matn": 3-4 band, har biri {{"b":"2-5 so'zli sarlavha","m":"bitta gap, 16 so'zgacha"}}
+- "matn": 3 band, har biri {{"b":"2-5 so'zli sarlavha","m":"bitta gap, 16 so'zgacha"}}
 - "taqqos": aynan 2 band, m = 30 so'zgacha
 - "bosqich": 3-4 band, ketma-ket jarayon, m = 10 so'zgacha
-JSON: {{"tavsif":"bitta gap","slaydlar":[{{"tur":"matn","bandlar":[{{"b":"","m":""}}],"izoh":"ma'ruzachi aytadigan 2-4 gap"}}]}}""", json_kerak=True)
+JSON: {{"tavsif":"bitta gap","slaydlar":[{{"tur":"matn","bandlar":[{{"b":"","m":""}}],"izoh":"ma'ruzachi aytadigan 2-4 gap","rasm":"slaydga mos real fotosurat uchun inglizcha 2-4 so'zli qidiruv, aniq narsa yoki joy"}}],"rasm":"mavzuga mos inglizcha qidiruv"}}""", json_kerak=True)
     sl = r.get("slaydlar") if isinstance(r, dict) else None
     if not sl or len(sl) != len(boblar) or not all(isinstance(x, dict) and x.get("bandlar") for x in sl):
         raise MiyaXato("slaydlar soni mos emas")
@@ -161,27 +173,67 @@ JSON: {{"tavsif":"bitta gap","slaydlar":[{{"tur":"matn","bandlar":[{{"b":"","m":
     r["mavzu"] = p["mavzu"]
     return r
 
+TEST_TUR = {
+    "v": '"s":"savol","v":["to\'g\'ri javob","noto\'g\'ri","noto\'g\'ri","noto\'g\'ri"] (4 variant, bittasi shubhasiz to\'g\'ri va birinchi tursin, uzunliklari yaqin, harf qo\'yma)',
+    "t": '"s":"tasdiq gap","t":true yoki false (yarmi to\'g\'ri, yarmi noto\'g\'ri bo\'lsin)',
+    "o": '"s":"savol","j":["1-3 so\'zli aniq javob","qabul qilinadigan boshqa yozilishi"]',
+}
+
 async def test_tuz(p, mat, holat):
     n = S.TURLAR["test"]["hajm"][p["hajm"]][0]
+    tur = p.get("savol") or "v"
+    reja = {"v": n - n // 4 * 2, "t": n // 4, "o": n // 4} if tur == "a" else {tur: n}
     await holat(20, "Savollar tuzilyapti")
-    r = await sora(asos(p, mat) + f"""Aynan {n} ta test savoli tuz. Qiyinligi: {p.get('daraja') or "o'rta"}. Har savolda 4 variant, faqat bittasi shubhasiz to'g'ri, qolganlari ishonarli.
-Variantlar uzunligi bir-biriga yaqin bo'lsin. Variantga harf qo'yma. JSON: {{"savollar":[{{"s":"savol","v":["to'g'ri javob","noto'g'ri","noto'g'ri","noto'g'ri"],"i":"bitta gapli izoh"}}]}} . To'g'ri javob doim birinchi tursin.""", json_kerak=True)
-    q, bor = [], set()
+    xil = "\n".join(f'- {k} turidan {s} ta: {{"tur":"{k}",{TEST_TUR[k]},"i":"bitta gapli izoh"}}' for k, s in reja.items())
+    r = await sora(asos(p, mat) + f"""Jami {n} ta test savoli tuz{', faqat <material> ichidagi ma`lumotdan' if mat else ''}. Qiyinligi: {p.get('daraja') or "o'rta"}. Savollar takrorlanmasin, javobi bahsli bo'lmasin.
+{xil}
+JSON: {{"savollar":[...]}}""", json_kerak=True)
+    q, bor, soni = [], set(), dict.fromkeys(reja, 0)
+    togri = SOZ_TF.get(p["til"], SOZ_TF["en"])
     for x in (r.get("savollar") if isinstance(r, dict) else None) or []:
         try:
-            v = [str(y).strip() for y in x["v"]]
-            s = str(x["s"]).strip()
-        except (KeyError, TypeError):
-            continue
-        if len(v) != 4 or len(set(v)) != 4 or not s or s in bor:
+            k, s = x.get("tur"), str(x["s"]).strip()
+            if k not in reja or not s or s in bor or soni[k] >= reja[k]:
+                continue
+            y = {"tur": k, "s": s, "i": str(x.get("i") or "")}
+            if k == "v":
+                v = [str(z).strip() for z in x["v"]]
+                if len(v) != 4 or len({z.lower() for z in v}) != 4:
+                    continue
+                t = v[0]
+                random.shuffle(v)
+                y |= {"v": v, "t": v.index(t)}
+            elif k == "t":
+                if not isinstance(x["t"], bool):
+                    continue
+                y |= {"v": list(togri), "t": 0 if x["t"] else 1}
+            else:
+                y["j"] = [str(z).strip() for z in x["j"] if str(z).strip()][:5]
+                if not y["j"]:
+                    continue
+        except (KeyError, TypeError, AttributeError):
             continue
         bor.add(s)
-        t = v[0]
-        random.shuffle(v)
-        q.append({"s": s, "v": v, "t": v.index(t), "i": str(x.get("i") or "")})
+        soni[k] += 1
+        q.append(y)
     if len(q) < n * .9:
         raise MiyaXato("savollar yetarli emas")
-    return {"savollar": q[:n]}
+    return {"savollar": q}
+
+SOZ_TF = {"uz": ("To'g'ri", "Noto'g'ri"), "uzk": ("Тўғри", "Нотўғри"), "kaa": ("Durıs", "Nadurıs"), "ru": ("Верно", "Неверно"), "en": ("True", "False"),
+          "kk": ("Дұрыс", "Бұрыс"), "ky": ("Туура", "Туура эмес"), "tg": ("Дуруст", "Нодуруст"), "de": ("Richtig", "Falsch"), "fr": ("Vrai", "Faux")}
+
+async def dars_tuz(p, mat, holat):
+    d = S.TURLAR["dars"]["hajm"][p["hajm"]][0]
+    await holat(20, "Dars ishlanmasi yozilyapti")
+    r = await sora(asos(p, mat) + f"""O'qituvchi uchun {d} daqiqalik dars ishlanmasini tuz. Bosqichlar daqiqalari yig'indisi aynan {d} bo'lsin, sinf yoshiga mos bo'lsin.
+JSON: {{"maqsad":{{"talimiy":"","tarbiyaviy":"","rivojlantiruvchi":""}},"natija":["o'quvchi nimani biladi yoki qila oladi"],"usul":"dars usullari","jihoz":"kerakli jihozlar",
+"bosqichlar":[{{"nom":"bosqich nomi","daqiqa":5,"oqituvchi":"nima qiladi, 2-4 gap","oquvchi":"nima qiladi, 1-3 gap"}}],"bayon":["yangi mavzu bayoni, 4-6 abzas"],"savollar":["mustahkamlash savoli va qavsda javobi"],"baholash":"mezon","uyga":"uyga vazifa"}}""", json_kerak=True)
+    try:
+        assert len(r["bosqichlar"]) >= 3 and r["bayon"] and sum(int(x["daqiqa"]) for x in r["bosqichlar"]) == d
+    except (KeyError, TypeError, ValueError, AssertionError):
+        raise MiyaXato("dars tuzilishi noto'g'ri")
+    return r
 
 async def krossvord_soz(p, mat, holat):
     n = S.TURLAR["krossvord"]["hajm"][p["hajm"]][0]
