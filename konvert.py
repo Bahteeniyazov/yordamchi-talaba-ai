@@ -81,3 +81,12 @@ def betlar(docx, sarlavhalar, papka):
                 break
     return natija
 
+
+def pdf_matn(baytlar):
+    """PDF matni; skaner bo'lsa bo'sh qator. PDF'ni to'g'ridan-to'g'ri o'qimaydigan AI uchun."""
+    try:
+        import pymupdf
+        with pymupdf.open(stream=baytlar, filetype="pdf") as d:
+            return "\n".join(b.get_text() for b in d).strip()
+    except Exception:
+        return ""

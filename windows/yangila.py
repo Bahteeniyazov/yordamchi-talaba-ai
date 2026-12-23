@@ -33,6 +33,6 @@ with tempfile.TemporaryDirectory() as t:
         if x.name in (".env", "malumot"):
             continue
         shutil.copytree(x, P / x.name, dirs_exist_ok=True) if x.is_dir() else shutil.copy2(x, P / x.name)
-for f in ("boshla.py", "yangila.py", "internet.py"):
+for f in ("boshla.py", "yangila.py", "internet.py", "ai_qosh.py"):
     shutil.copy2(P / "windows" / f, P / f)
 print("Tayyor, sayt yangilandi. Endi saytni oching.")

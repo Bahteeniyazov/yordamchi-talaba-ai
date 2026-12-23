@@ -813,7 +813,7 @@ class Yashir(logging.Formatter):
     """Kalit va token jurnalga tushmasin."""
     def format(self, r):
         t = super().format(r)
-        for x in (S.TG_TOKEN, S.GEMINI_KEY, S.ADMIN_PAROL):
+        for x in (S.TG_TOKEN, S.GEMINI_KEY, S.DEEPSEEK_KEY, S.KIMI_KEY, S.GROQ_KEY, S.PEXELS_KEY, S.ADMIN_PAROL):
             t = t.replace(x, "***") if x else t
         return t
 

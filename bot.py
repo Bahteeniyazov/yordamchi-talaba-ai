@@ -191,7 +191,7 @@ async def yordam(tid):
         q += [f"Testga javob: {som(S.JAVOB_NARX)}", "", "Ish chiqmasa, pul balansga qaytadi."]
     q += [
           "Matnni sun'iy intellekt yozadi va u xato qilishi mumkin. Topshirishdan oldin o'qib chiqing, fakt va adabiyotlarni tekshiring.",
-          "Yuborgan matn, rasm va fayllaringiz ishni bajarish uchun Google Gemini xizmatiga uzatiladi. Shaxsiy hujjat yubormang."]
+          "Yuborgan matn, rasm va fayllaringiz ishni bajarish uchun tashqi AI xizmatlariga (" + ", ".join(miya.ailar()) + ") uzatiladi. Shaxsiy hujjat yubormang."]
     await ayt(tid, "\n".join(q), menyu=True)
 
 
@@ -214,7 +214,7 @@ async def admin(tid, t):
         baza.bepul_qil(q[0] == "/bepul")
         return await ayt(tid, f"Bot endi bepul: har odamga kuniga {S.KUNLIK} ta ish." if S.BEPUL else "Bot endi pullik: narxlar va balans yoqildi. Narxlar: /yordam", menyu=True)
     b = lambda s: baza.bitta(s)[0] or 0
-    await ayt(tid, f"Rejim: {'bepul' if S.BEPUL else 'pullik'}\nFoydalanuvchilar: {b('SELECT COUNT(*) FROM odam')}\nStars tushumi: {b('SELECT SUM(stars) FROM toldirish WHERE holat=' + chr(39) + 'tasdiqlandi' + chr(39))} ⭐\n"
+    await ayt(tid, f"Rejim: {'bepul' if S.BEPUL else 'pullik'}\nAI: {miya.ai_holati()}\nFoydalanuvchilar: {b('SELECT COUNT(*) FROM odam')}\nStars tushumi: {b('SELECT SUM(stars) FROM toldirish WHERE holat=' + chr(39) + 'tasdiqlandi' + chr(39))} ⭐\n"
                    f"Tayyor ishlar: {b('SELECT COUNT(*) FROM ish WHERE holat=' + chr(39) + 'tayyor' + chr(39))}\nChiqmagan ishlar: {b('SELECT COUNT(*) FROM ish WHERE holat=' + chr(39) + 'xato' + chr(39))}\n\n"
                    "/bepul yoki /pullik – rejimni almashtirish\n/pul LOGIN SUMMA – balansga qo'shish (minus = ayirish)\n/qaytar KOD – Stars to'lovini qaytarish")
 

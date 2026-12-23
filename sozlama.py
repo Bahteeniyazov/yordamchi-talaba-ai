@@ -13,6 +13,18 @@ if _env.exists():
 NOM = "Yordamchi talaba AI"
 GEMINI_KEY = os.getenv("GEMINI_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+# zaxira AI'lar: kaliti yozilgani ishlaydi, yuqoridan pastga navbat bilan
+DEEPSEEK_KEY = os.getenv("DEEPSEEK_KEY", "")
+KIMI_KEY = os.getenv("KIMI_KEY", "")
+GROQ_KEY = os.getenv("GROQ_KEY", "")
+ZAXIRA = {
+    "DeepSeek": dict(url="https://api.deepseek.com/chat/completions", model=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"), kalit=DEEPSEEK_KEY, rasm=True,
+                     tez={"thinking": {"type": "disabled"}}, puxta={"thinking": {"type": "enabled"}}),
+    "Kimi": dict(url="https://api.moonshot.ai/v1/chat/completions", model=os.getenv("KIMI_MODEL", "kimi-k3.2-flash"), kalit=KIMI_KEY, rasm=True,
+                 tez={"reasoning_effort": "low"}, puxta={"reasoning_effort": "high"}),
+    "Groq": dict(url="https://api.groq.com/openai/v1/chat/completions", model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), kalit=GROQ_KEY, rasm=False,
+                 tez={"reasoning_effort": "low"}, puxta={"reasoning_effort": "medium"}),
+}
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "").lower()
 ADMIN_PAROL = os.getenv("ADMIN_PAROL", "")
 PEXELS_KEY = os.getenv("PEXELS_KEY", "")   # ixtiyoriy: slayd rasmlari uchun

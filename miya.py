@@ -1,4 +1,4 @@
-"""Gemini bilan ishlash: reja, matn, slaydlar, test va krossvord."""
+"""AI bilan ishlash (Gemini va zaxiralar): reja, matn, slaydlar, test va krossvord."""
 import asyncio
 import base64
 import json
@@ -8,6 +8,7 @@ import re
 import socket
 import time
 import aiohttp
+import konvert
 import sozlama as S
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
@@ -17,7 +18,7 @@ class MiyaXato(Exception):
     pass
 
 class MiyaLimit(MiyaXato):
-    """Gemini kunlik limiti tugagan: qayta urinishdan foyda yo'q."""
+    """AI limiti yoki balansi tugagan: qayta urinishdan foyda yo'q."""
 
 _ses = None
 _oylash = True              # model "thinkingLevel" ni qabul qilmasa o'chiriladi
@@ -33,56 +34,124 @@ async def yop():
     if _ses and not _ses.closed:
         await _ses.close()
 
-async def sora(matn, fayllar=(), json_kerak=False, puxta=False):
-    """puxta=True: test va hisob kabi aniqlik muhim joyda model uzoqroq o'ylaydi."""
+class _Otkaz(Exception):
+    """Bu AI hozir javob bera olmadi. dam: necha soniya unga murojaat qilinmaydi."""
+    def __init__(self, sabab, dam=0, limit=False):
+        super().__init__(sabab)
+        self.dam, self.limit = dam, limit
+
+_dam = {}                   # AI nomi -> qachongacha dam oladi
+
+def ailar():
+    return (["Gemini"] if S.GEMINI_KEY else []) + [n for n, z in S.ZAXIRA.items() if z["kalit"]]
+
+def ai_holati():
+    """Egasi uchun: qaysi AI ishlayapti."""
+    h = time.time()
+    return ", ".join(n + (f" (to'xtagan, {time.strftime('%H:%M', time.localtime(_dam[n]))} da qayta sinaladi)" if _dam.get(n, 0) > h else "") for n in ailar())
+
+def _javob(t, json_kerak):
+    if not json_kerak:
+        return t
+    try:
+        return json.loads(re.sub(r"^```(json)?|```$", "", t.strip()))
+    except ValueError:
+        return None
+
+async def _gemini(matn, fayllar, json_kerak, puxta):
+    """(javob, xato)"""
     global _oylash
     qism = [{"inlineData": {"mimeType": m, "data": base64.b64encode(b).decode()}} for m, b in fayllar]
-    tana = {"contents": [{"role": "user", "parts": qism + [{"text": matn}]}], "generationConfig": {}}
+    g = {"responseMimeType": "application/json"} if json_kerak else {}
+    if _oylash and not puxta:
+        g["thinkingConfig"] = {"thinkingLevel": "low"}
+    async with sessiya().post(URL.format(S.GEMINI_MODEL), json={"contents": [{"role": "user", "parts": qism + [{"text": matn}]}], "generationConfig": g}, headers={"x-goog-api-key": S.GEMINI_KEY}) as r:
+        j, kod = await r.json(content_type=None), r.status
+    xabar = str((j.get("error") or {}).get("message", ""))
+    if kod == 429 and "PerDay" in json.dumps(j):
+        raise _Otkaz("429 kunlik limit", 3600, True)
+    if kod == 400 and _oylash and "think" in xabar.lower():
+        _oylash = False
+        return await _gemini(matn, fayllar, json_kerak, puxta)
+    if kod in (401, 403) or kod == 400 and "api key" in xabar.lower():
+        raise _Otkaz(f"{kod} kalit qabul qilinmadi", 3600)
+    if kod != 200:
+        return None, f"{kod}: {xabar[:200]}"
+    n = (j.get("candidates") or [{}])[0]
+    t = "".join(p.get("text", "") for p in n.get("content", {}).get("parts", []) if not p.get("thought")).strip()
+    if not t or n.get("finishReason") not in (None, "STOP"):
+        return None, f"to'liq javob kelmadi ({n.get('finishReason')})"
+    return _javob(t, json_kerak), "JSON buzuq"
+
+async def _zaxira(nom, matn, fayllar, json_kerak, puxta):
+    z = S.ZAXIRA[nom]
+    rasmlar = [(m, b) for m, b in fayllar if m != "application/pdf"]
+    if rasmlar and not z["rasm"]:
+        raise _Otkaz("rasmni o'qiy olmaydi")
+    pdf = [await asyncio.to_thread(konvert.pdf_matn, b) for m, b in fayllar if m == "application/pdf"]
+    if any(not x for x in pdf):
+        raise _Otkaz("PDF ichida matn yo'q")
+    ichi = "\n\n".join([f"<fayl>\n{x[:60000]}\n</fayl>" for x in pdf] + [matn])
+    if rasmlar:
+        ichi = [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{base64.b64encode(b).decode()}"}} for m, b in rasmlar] + [{"type": "text", "text": ichi}]
+    tana = {"model": z["model"], "messages": [{"role": "user", "content": ichi}]} | ({} if z.get("oddiy") else z["puxta"] if puxta else z["tez"])
     if json_kerak:
-        tana["generationConfig"]["responseMimeType"] = "application/json"
-    oxirgi, urinish = "", 0
-    while urinish < 5:
-        if _oylash and not puxta:
-            tana["generationConfig"]["thinkingConfig"] = {"thinkingLevel": "low"}
-        else:
-            tana["generationConfig"].pop("thinkingConfig", None)
-        kut, navbatda = 2 ** urinish * 2, time.monotonic()
+        tana["response_format"] = {"type": "json_object"}
+    async with sessiya().post(z["url"], json=tana, headers={"Authorization": f"Bearer {z['kalit']}"}) as r:
+        j, kod = await r.json(content_type=None), r.status
+    xabar = str((j.get("error") or {}).get("message", "") if isinstance(j.get("error"), dict) else j.get("error") or "")
+    if kod == 400 and not z.get("oddiy") and any(x in xabar.lower() for x in ("reasoning", "thinking")):
+        z["oddiy"] = True           # model bu sozlamani qabul qilmaydi
+        return await _zaxira(nom, matn, fayllar, json_kerak, puxta)
+    if kod == 402 or "insufficient" in xabar.lower() and kod in (403, 429):
+        raise _Otkaz("402 balans tugagan", 3600, True)
+    if kod == 401:
+        raise _Otkaz("401 kalit qabul qilinmadi", 3600)
+    if kod == 429 and "per day" in xabar.lower():
+        raise _Otkaz("429 kunlik limit", 3600, True)
+    if kod == 413:
+        raise _Otkaz("413 so'rov juda katta")
+    if kod != 200:
+        return None, f"{kod}: {xabar[:200]}"
+    n = (j.get("choices") or [{}])[0]
+    t = ((n.get("message") or {}).get("content") or "").strip()
+    if not t or n.get("finish_reason") not in (None, "stop"):
+        return None, f"to'liq javob kelmadi ({n.get('finish_reason')})"
+    return _javob(t, json_kerak), "JSON buzuq"
+
+async def sora(matn, fayllar=(), json_kerak=False, puxta=False):
+    """puxta=True: test kabi aniqlik muhim joyda model uzoqroq o'ylaydi. AI javob bera olmasa, navbatdagisiga o'tadi."""
+    navbat = [n for n in ailar() if _dam.get(n, 0) <= time.time()]
+    if not navbat:
+        raise MiyaLimit("hamma AI limiti tugagan")
+    oxirgi, limit = "", False
+    for i, nom in enumerate(navbat):
+        # keyingisi bor bo'lsa uzoq kutilmaydi
+        soni = 5 if i == len(navbat) - 1 else 2
         try:
-            async with _navbat:
+            for urinish in range(soni):
                 bosh = time.monotonic()
-                async with sessiya().post(URL.format(S.GEMINI_MODEL), json=tana, headers={"x-goog-api-key": S.GEMINI_KEY}) as r:
-                    j = await r.json(content_type=None)
-                logging.info("Gemini %s: %.1f s (navbatda %.1f s), %s token", r.status, time.monotonic() - bosh, bosh - navbatda, (j.get("usageMetadata") or {}).get("totalTokenCount", "?"))
-                xabar = str((j.get("error") or {}).get("message", ""))
-                if r.status == 429 and "PerDay" in json.dumps(j):
-                    raise MiyaLimit("kunlik limit tugadi")
-                if r.status == 400 and _oylash and "think" in xabar.lower():
-                    _oylash = False
-                    continue
-                if r.status in (429, 500, 502, 503, 504):
-                    oxirgi = f"{r.status}"
-                elif r.status != 200:
-                    raise MiyaXato(f"{r.status}: {xabar[:300]}")
-                else:
-                    n = (j.get("candidates") or [{}])[0]
-                    t = "".join(p.get("text", "") for p in n.get("content", {}).get("parts", []) if not p.get("thought")).strip()
-                    if t and n.get("finishReason") in (None, "STOP"):
-                        if not json_kerak:
-                            return t
-                        try:
-                            return json.loads(re.sub(r"^```(json)?|```$", "", t.strip()))
-                        except ValueError:
-                            oxirgi = "JSON buzuq"
-                    else:
-                        oxirgi = f"to'liq javob kelmadi ({n.get('finishReason')})"
-                    kut = 1
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
-            oxirgi = type(e).__name__
-        urinish += 1
-        logging.warning("Gemini urinish %s: %s", urinish, oxirgi)
-        if urinish < 5:
-            await asyncio.sleep(kut)
-    raise MiyaXato(oxirgi)
+                try:
+                    async with _navbat:
+                        j, xato = await (_gemini(matn, fayllar, json_kerak, puxta) if nom == "Gemini" else _zaxira(nom, matn, fayllar, json_kerak, puxta))
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+                    j, xato = None, type(e).__name__
+                if j is not None:
+                    logging.info("%s javob berdi: %.1f s", nom, time.monotonic() - bosh)
+                    return j
+                logging.warning("%s urinish %s: %s", nom, urinish + 1, xato)
+                kod = xato[:3]
+                if kod.isdigit() and kod not in ("429", "500", "502", "503", "504"):
+                    raise _Otkaz(xato)
+                if urinish + 1 < soni:
+                    await asyncio.sleep(2 ** urinish * 2 if kod.isdigit() else 1)
+            raise _Otkaz(xato, 60 if xato[:3].isdigit() and i < len(navbat) - 1 else 0)
+        except _Otkaz as e:
+            oxirgi, limit = str(e), e.limit
+            if e.dam:
+                _dam[nom] = max(_dam.get(nom, 0), time.time() + e.dam)
+            logging.warning("%s o'tkazib yuborildi: %s%s", nom, e, f". Navbatda: {navbat[i + 1]}" if i + 1 < len(navbat) else "")
+    raise MiyaLimit(oxirgi) if limit else MiyaXato(oxirgi)
 
 QOIDA = """Qoidalar:
 - Til: {til}. Akademik, ravon va imlo jihatdan to'g'ri uslub.
