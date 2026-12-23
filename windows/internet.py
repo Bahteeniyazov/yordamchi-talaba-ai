@@ -1,4 +1,5 @@
 """Saytni vaqtincha internetga chiqaradi (Cloudflare Quick Tunnel). Kompyuter yoniq turganda ishlaydi, manzil har safar yangi bo'ladi."""
+import json
 import os
 import re
 import socket
@@ -37,42 +38,85 @@ if not re.search(r"^TG_TOKEN=", yozuv, re.M):
         t = input("  Token noto'g'ri ko'rinadi. Qaytadan yozing yoki Enter bosing: ").strip()
     env.write_text(yozuv.rstrip("\n") + f"\nTG_TOKEN={t}\n", encoding="utf-8")
 
+JURNAL = P.parent / "tunnel" / "jurnal.txt"
+JURNAL.parent.mkdir(exist_ok=True)
+jurnal = open(JURNAL, "w", encoding="utf-8", buffering=1)
+
+
+def yoz(m):
+    jurnal.write(f"{time.strftime('%H:%M:%S')} {m}\n")
+
+
+def tunnel_och(usul):
+    """(jarayon, manzil) qaytaradi. Cloudflare bilan aloqa o'rnatilmasa manzil None bo'ladi."""
+    yoz(f"--- usul: {usul}")
+    t = subprocess.Popen([TUNNEL, "tunnel", "--no-autoupdate", "--protocol", usul, "--url", "http://127.0.0.1:8000"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+    manzil, ulandi = [], threading.Event()
+
+    def oqi():
+        # oxirigacha o'qiladi, aks holda tunnel yozuvi to'lib qotib qoladi
+        for q in t.stderr:
+            yoz(q.rstrip())
+            m = MANZIL.search(q)
+            if m and not manzil:
+                manzil.append(m[0])
+            if "Registered tunnel connection" in q:
+                ulandi.set()
+    threading.Thread(target=oqi, daemon=True).start()
+    for _ in range(40):
+        if ulandi.wait(1) or t.poll() is not None:
+            break
+    if ulandi.is_set() and manzil:
+        return t, manzil[0]
+    if t.poll() is None:
+        t.terminate()
+    return t, None
+
+
 print("Internet manzili olinyapti...")
-tun = subprocess.Popen([TUNNEL, "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
-topildi, manzil = threading.Event(), []
-
-
-def oqi():
-    # oxirigacha o'qiladi, aks holda tunnel yozuvi to'lib qotib qoladi
-    for q in tun.stderr:
-        m = MANZIL.search(q)
-        if m and not manzil:
-            manzil.append(m[0])
-            topildi.set()
-    topildi.set()
-
-
-threading.Thread(target=oqi, daemon=True).start()
-topildi.wait(60)
-if not manzil:
-    tun.terminate()
-    sys.exit("Manzil olinmadi. Internetni tekshirib, qaytadan urinib ko'ring.")
-url = manzil[0]
+for usul in ("quic", "http2"):
+    tun, url = tunnel_och(usul)
+    if url:
+        break
+    print("Ulanmadi, boshqa usul sinalyapti..." if usul == "quic" else "")
+if not url:
+    sys.exit("Tunnel ulanmadi: internet provayder uni to'sgan bo'lishi mumkin. Sababi tunnel papkasidagi jurnal.txt faylida.\nTelefoningizdan internet tarqatib (Wi-Fi), qaytadan urinib ko'ring.")
+print(f"\n{'=' * 60}\n  SAYT INTERNETDA:  {url}\n{'=' * 60}")
+print("Oynani yopsangiz, sayt o'chadi. Manzil ochilishi tekshirilyapti...\n")
 srv = subprocess.Popen([sys.executable, "server.py"], env=os.environ | {"PORT": "8000", "HOST": "127.0.0.1", "HTTPS": "1", "SAYT": url})
 
 
+def dns_tayyor(nom):
+    """Manzil dunyo DNS'ida paydo bo'lganini tekshiradi. Kompyuter DNS'idan erta so'ralsa, u "yo'q" javobini eslab qoladi."""
+    try:
+        with urllib.request.urlopen(f"https://dns.google/resolve?name={nom}&type=A", timeout=8) as r:
+            return bool(json.load(r).get("Answer"))
+    except Exception as e:
+        yoz(f"dns.google: {e}")
+        return None
+
+
 def kutib_och():
-    for _ in range(40):
+    nom = url.split("//")[1]
+    time.sleep(5)
+    for _ in range(15):
+        d = dns_tayyor(nom)
+        yoz(f"dunyo DNS: {d}")
+        if d or d is None:
+            break
+        time.sleep(3)
+    for _ in range(12):
         try:
-            with urllib.request.urlopen(url, timeout=10):
-                break
-        except Exception:
-            time.sleep(2)
-    else:
-        print("\nManzil hali ochilmadi. Bir daqiqadan keyin brauzerda o'zingiz ochib ko'ring.")
-    print(f"\n{'=' * 60}\n  SAYT INTERNETDA:  {url}\n{'=' * 60}")
-    print("Shu manzilni o'quvchilarga yuborsangiz bo'ladi. Oynani yopsangiz, sayt o'chadi.\n")
-    webbrowser.open(url)
+            with urllib.request.urlopen(url, timeout=10) as r:
+                yoz(f"ochildi: {r.status}")
+            print("Tekshirildi, sayt ochilyapti. Manzilni o'quvchilarga yuborsangiz bo'ladi.\n")
+            return webbrowser.open(url)
+        except Exception as e:
+            yoz(f"ochilmadi: {type(e).__name__}: {e}")
+            if os.name == "nt":
+                subprocess.run(["ipconfig", "/flushdns"], capture_output=True)
+        time.sleep(4)
+    print("Bu kompyuterdan ochilmadi, lekin tunnel ulangan. Manzilni telefoningizda, mobil internetda ochib ko'ring.\n")
 
 
 threading.Thread(target=kutib_och, daemon=True).start()
