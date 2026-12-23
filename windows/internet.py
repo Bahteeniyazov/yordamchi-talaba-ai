@@ -116,7 +116,10 @@ def kutib_och():
             if os.name == "nt":
                 subprocess.run(["ipconfig", "/flushdns"], capture_output=True)
         time.sleep(4)
-    print("Bu kompyuterdan ochilmadi, lekin tunnel ulangan. Manzilni telefoningizda, mobil internetda ochib ko'ring.\n")
+    print("Tunnel ulangan, lekin bu kompyuterning interneti manzilni tanimayapti.")
+    print("O'zingiz shu kompyuterda http://localhost:8000 orqali ishlang, havolalarda internet manzili chiqadi.")
+    print("Yuqoridagi manzilni telefonda, mobil internetda ochib ko'ring.\n")
+    webbrowser.open("http://localhost:8000")
 
 
 threading.Thread(target=kutib_och, daemon=True).start()

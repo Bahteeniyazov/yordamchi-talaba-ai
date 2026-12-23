@@ -238,13 +238,13 @@ S.ish = async id => {
 }
 // ---- test egasining sahifasi: havola, rejim, natijalar, savollar
 async function egasi(q, x, id) {
-  const {havola} = await api(`ish/${id}/havola`, {}), manzil = location.origin + "/v/" + havola
+  const {havola} = await api(`ish/${id}/havola`, {}), manzil = (M.sayt || location.origin) + "/v/" + havola
   const nat = el("div"), kir = el("input", {readonly: true, value: manzil, onfocus: e => e.target.select()})
   const amal = t => api(`ish/${id}/amal`, t)
   q.append(el("section", {class: "qism"}, el("h2", {}, "O'quvchilarga havola"), el("div", {class: "nusxa"}, maydon("Havola", kir), el("button", {class: "tugma", onclick: async () => {
     try { await navigator.clipboard.writeText(manzil); xabar("Havola nusxalandi") } catch { kir.focus(); kir.select(); xabar("Havola belgilandi, uni nusxalang") }
   }}, "Nusxalash"), el("a", {class: "tugma ikki", href: manzil, target: "_blank"}, "Ochib ko'rish")),
-    /^(localhost|127\.)/.test(location.hostname) && el("p", {class: "xira"}, "Sayt hozir faqat shu kompyuterda ishlayapti, shuning uchun havola boshqa telefonlarda ochilmaydi. «Internetga chiqarish» faylini oching."),
+    !M.sayt && /^(localhost|127\.)/.test(location.hostname) && el("p", {class: "xira"}, "Sayt hozir faqat shu kompyuterda ishlayapti, shuning uchun havola boshqa telefonlarda ochilmaydi. «Internetga chiqarish» faylini oching."),
     x.tur === "test" && el("form", {style: {"margin-top": "20px"}, onchange: async e => { const f = new FormData(e.currentTarget); try { await amal({amal: "sozla", rejim: f.get("rejim"), vaqt: f.get("vaqt")}); xabar("Saqlandi") } catch (y) { xabar(y.message) } }}, tanlov("Rejim", "rejim", REJIM, x.sozlama.rejim || "mashq"), vaqtTanlov(x.sozlama.vaqt || 0))), nat)
   const natChiz = async () => {
     const r = await api(`ish/${id}/natijalar`), jami = x.tur === "test" ? x.natija.savollar.length : x.natija.sozlar.length
@@ -376,7 +376,7 @@ function krossOyna(q, u, kal, h) {
 S.profil = async () => {
   if (kirishKerak()) return
   await yangila()
-  const r = await api("profil"), o = M.odam, xato = el("p", {class: "xato", role: "alert"}), hav = location.origin + "/t/" + r.taklif
+  const r = await api("profil"), o = M.odam, xato = el("p", {class: "xato", role: "alert"}), hav = (M.sayt || location.origin) + "/t/" + r.taklif
   const kir = el("input", {readonly: true, value: hav, onfocus: e => e.target.select()}), rl = tanlov("Siz kimsiz", "rol", Object.entries(ROL), o.rol)
   rl.addEventListener("change", async e => { await api("profil", {rol: e.target.value}); await yangila(); xabar("Saqlandi") })
   asosiy.replaceChildren(el("div", {class: "xona"}, el("h1", {}, o.login), el("div", {class: "tor-kir keng"},

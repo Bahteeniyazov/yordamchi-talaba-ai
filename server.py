@@ -113,7 +113,7 @@ def odam_json(o):
 @yollar.get("/api/malumot")
 async def malumot(q):
     o = baza.sessiya(q.cookies.get("s"))
-    return web.json_response({"odam": odam_json(o) if o else None, "karta": S.KARTA if o else "", "aloqa": S.ALOQA, "tgbot": tg.nom, "sovga": S.SOVGA, "taklif": S.TAKLIF, "tillar": S.TILLAR, "dizayn": S.DIZAYN,
+    return web.json_response({"odam": odam_json(o) if o else None, "karta": S.KARTA if o else "", "aloqa": S.ALOQA, "tgbot": tg.nom, "sayt": S.SAYT, "sovga": S.SOVGA, "taklif": S.TAKLIF, "tillar": S.TILLAR, "dizayn": S.DIZAYN,
                               "turlar": {k: {"nom": v["nom"], "hajm": [{"nom": h, "narx": S.narx(k, h), "kuchli": S.narx(k, h, "kuchli") if k in S.KUCHLI_TUR else None} for h in v["hajm"]]} for k, v in S.TURLAR.items()}})
 
 
