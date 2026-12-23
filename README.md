@@ -52,7 +52,7 @@ python sinov/sinov.py    # avtomatik sinov
 - Bepul yoki pullik: egasi botda `/bepul` va `/pullik` yozadi. Bepul rejimda har odamga kunlik chek (`KUNLIK`, `KUNLIK_KURS`)
 - Narx, hajm va dizaynlar: `sozlama.py`
 - Slayd rasmlari: `PEXELS_KEY` bo'lsa Pexels, bo'lmasa Wikimedia Commons
-- Zaxira AI: `DEEPSEEK_KEY`, `KIMI_KEY`, `GROQ_KEY`. Gemini limiti tugasa yoki javob bermasa, so'rov navbatdagisiga o'tadi
+- Zaxira AI: `DEEPSEEK_KEY`, `KIMI_KEY`, `GROQ_KEY`, `MISTRAL_KEY`, `HF_KEY`. Gemini limiti tugasa yoki javob bermasa, so'rov navbatdagisiga o'tadi
 - Telegram: `TG_TOKEN`. Boshqa dasturda ishlayotgan bot tokenini qo'ymang
 - Balans: foydalanuvchi kartaga o'tkazib so'rov yuboradi, administrator `/#/admin` sahifasida tasdiqlaydi
 - Internetga chiqarishda HTTPS (nginx yoki Caddy) ortiga qo'ying va `HTTPS=1` qiling

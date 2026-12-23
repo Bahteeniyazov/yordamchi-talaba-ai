@@ -10,7 +10,9 @@ P = Path(__file__).parent.parent if Path(__file__).parent.name == "windows" else
 env = P / ".env"
 AI = {"1": ("DeepSeek", "DEEPSEEK_KEY", "https://api.deepseek.com/models", "platform.deepseek.com (balansga pul solinadi)"),
       "2": ("Kimi", "KIMI_KEY", "https://api.moonshot.ai/v1/models", "platform.kimi.ai (balansga pul solinadi)"),
-      "3": ("Groq", "GROQ_KEY", "https://api.groq.com/openai/v1/models", "console.groq.com (bepul, rasm o'qimaydi)")}
+      "3": ("Groq", "GROQ_KEY", "https://api.groq.com/openai/v1/models", "console.groq.com (bepul, rasm o'qimaydi)"),
+      "4": ("Mistral", "MISTRAL_KEY", "https://api.mistral.ai/v1/models", "console.mistral.ai (API uchun balans kerak)"),
+      "5": ("Hugging Face", "HF_KEY", "https://huggingface.co/api/whoami-v2", "huggingface.co/settings/tokens (rasm o'qimaydi)")}
 if not env.exists():
     sys.exit("Avval botni bir marta ishga tushirib, sozlab oling.")
 print("Gemini limiti tugasa ishlaydigan zaxira AI'ni tanlang:\n")

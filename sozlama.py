@@ -17,6 +17,8 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 DEEPSEEK_KEY = os.getenv("DEEPSEEK_KEY", "")
 KIMI_KEY = os.getenv("KIMI_KEY", "")
 GROQ_KEY = os.getenv("GROQ_KEY", "")
+MISTRAL_KEY = os.getenv("MISTRAL_KEY", "")
+HF_KEY = os.getenv("HF_KEY", "")
 ZAXIRA = {
     "DeepSeek": dict(url="https://api.deepseek.com/chat/completions", model=os.getenv("DEEPSEEK_MODEL", "deepseek-flash"), kalit=DEEPSEEK_KEY, rasm=True,
                      tez={"thinking": {"type": "disabled"}}, puxta={"thinking": {"type": "enabled"}}),
@@ -24,6 +26,8 @@ ZAXIRA = {
                  tez={"reasoning_effort": "low"}, puxta={"reasoning_effort": "high"}),
     "Groq": dict(url="https://api.groq.com/openai/v1/chat/completions", model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), kalit=GROQ_KEY, rasm=False,
                  tez={"reasoning_effort": "low"}, puxta={"reasoning_effort": "medium"}),
+    "Mistral": dict(url="https://api.mistral.ai/v1/chat/completions", model=os.getenv("MISTRAL_MODEL", "mistral-small-latest"), kalit=MISTRAL_KEY, rasm=True, tez={}, puxta={}),
+    "Hugging Face": dict(url="https://router.huggingface.co/v1/chat/completions", model=os.getenv("HF_MODEL", "openai/gpt-oss-120b"), kalit=HF_KEY, rasm=False, tez={}, puxta={}),
 }
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "").lower()
 ADMIN_PAROL = os.getenv("ADMIN_PAROL", "")
