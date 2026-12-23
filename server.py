@@ -156,6 +156,16 @@ async def kirish_kod(q):
     return kiritish(uid)
 
 
+@yollar.post("/api/kirish_tg")
+async def kirish_tg(q):
+    """Bot ichida (Mini App) ochilganda parolsiz kirish."""
+    chekla(f"tg:{ip(q)}", 120, 900)
+    tid = tg.tekshir(str((await tana(q)).get("data") or "")[:5000])
+    if not tid:
+        raise Xato("Telegram ma'lumoti eskirgan. Botdan saytni qaytadan oching.")
+    return kiritish(baza.tg_odam(tid))
+
+
 @yollar.get("/api/profil")
 async def profil(q):
     o = kim(q)
@@ -718,6 +728,7 @@ async def bosh(q):
 async def tozalovchi(app):
     async def yur():
         while True:
+            baza.zaxira()
             for f in baza.eskilar():
                 (FAYL / f).unlink(missing_ok=True)
             await asyncio.sleep(6 * 3600)

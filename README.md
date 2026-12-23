@@ -25,6 +25,8 @@ cp .env.namuna .env      # to'ldiring
 python server.py         # http://localhost:8000
 ```
 
+**Vaqtincha internetga chiqarish (Windows):** `cloudflared.exe` ni `tunnel` papkasiga qo'ying va `python windows/internet.py`. Manzil har safar yangi bo'ladi, faqat sinash uchun.
+
 **Docker:**
 
 ```bash

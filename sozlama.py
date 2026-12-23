@@ -17,6 +17,7 @@ ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "").lower()
 ADMIN_PAROL = os.getenv("ADMIN_PAROL", "")
 PEXELS_KEY = os.getenv("PEXELS_KEY", "")   # ixtiyoriy: slayd rasmlari uchun
 TG_TOKEN = os.getenv("TG_TOKEN", "")       # ixtiyoriy: Telegram bot
+SAYT = os.getenv("SAYT", "").rstrip("/")     # saytning https manzili, bot tugmasi uchun
 KARTA = os.getenv("KARTA", "")          # balans to'ldirish sahifasida ko'rinadi
 ALOQA = os.getenv("ALOQA", "")          # masalan @username
 HTTPS = os.getenv("HTTPS", "0") == "1"  # sayt https orqali ochilsa 1

@@ -184,14 +184,18 @@ def tg_ula(kod, tid):
 def tg_uz(uid):
     _c.execute("UPDATE odam SET tg=NULL WHERE id=?", (uid,))
 
-def tg_kod(tid):
+def tg_odam(tid):
+    """Telegram egasining hisobi, bo'lmasa yangi ochiladi."""
     o = bitta("SELECT id FROM odam WHERE tg=?", tid)
     if o:
         uid = o["id"]
     else:
         uid = royxat(f"tg{tid}", xesh(secrets.token_urlsafe(24))) or royxat(f"tg{tid}_{secrets.token_hex(2)}", xesh(secrets.token_urlsafe(24)))
         _c.execute("UPDATE odam SET tg=? WHERE id=?", (tid, uid))
-    return _kod_yoz(f"{secrets.randbelow(10**8):08d}", uid, "kirish", 300)
+    return uid
+
+def tg_kod(tid):
+    return _kod_yoz(f"{secrets.randbelow(10**8):08d}", tg_odam(tid), "kirish", 300)
 
 # ---------- test yechish
 def urinish_och(ish, ism, ismk):
@@ -211,3 +215,16 @@ def urinish_javob(k, n, javob, ball, tugadi):
 
 def urinish_ochir(k, ish):
     _c.execute("DELETE FROM urinish WHERE kalit=? AND ish=?", (k, ish))
+
+def zaxira():
+    """Bazaning kunlik nusxasi, oxirgi 7 kun saqlanadi."""
+    p = S.MALUMOT / "zaxira"
+    p.mkdir(exist_ok=True)
+    y = p / f"baza-{time.strftime('%Y-%m-%d')}.db"
+    if not y.exists():
+        n = sqlite3.connect(y)
+        with n:
+            _c.backup(n)
+        n.close()
+        for e in sorted(p.glob("baza-*.db"))[:-7]:
+            e.unlink()

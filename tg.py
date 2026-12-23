@@ -1,6 +1,11 @@
 """Ixtiyoriy Telegram bot: saytga kod bilan kirish va tayyor faylni botga yuborish. TG_TOKEN bo'lmasa ishlamaydi."""
 import asyncio
+import hashlib
+import hmac
+import json
 import logging
+import time
+from urllib.parse import parse_qsl
 import aiohttp
 import baza
 import sozlama as S
@@ -17,6 +22,20 @@ async def sora(usul, tana=None, **k):
         return j["result"]
 
 
+def tekshir(data):
+    """Mini App yuborgan ma'lumot haqiqatan Telegram'dan kelganini tekshiradi va foydalanuvchi ID sini qaytaradi."""
+    try:
+        d = dict(parse_qsl(data, keep_blank_values=True, strict_parsing=True))
+        h = d.pop("hash")
+        kalit = hmac.new(b"WebAppData", S.TG_TOKEN.encode(), hashlib.sha256).digest()
+        kerak = hmac.new(kalit, "\n".join(f"{k}={v}" for k, v in sorted(d.items())).encode(), hashlib.sha256).hexdigest()
+        if S.TG_TOKEN and hmac.compare_digest(kerak, h) and abs(time.time() - int(d["auth_date"])) < 3600:
+            return int(json.loads(d["user"])["id"])
+    except (KeyError, ValueError, TypeError):
+        pass
+    return None
+
+
 async def xabar_kel(m):
     if m.get("chat", {}).get("type") != "private" or not m.get("text"):
         return
@@ -26,7 +45,10 @@ async def xabar_kel(m):
         return await sora("sendMessage", {"chat_id": tid, "text": "Ulandi. Endi tayyor fayllar shu yerga ham keladi.\nSaytga kirish kodi: /kod" if ok else "Kod eskirgan yoki bu Telegram boshqa hisobga ulangan. Saytdagi Profil bo'limidan qaytadan urinib ko'ring."})
     if t == "/kod":
         return await sora("sendMessage", {"chat_id": tid, "text": f"Saytga kirish kodi: {baza.tg_kod(tid)}\n5 daqiqa ishlaydi. Uni hech kimga bermang."})
-    await sora("sendMessage", {"chat_id": tid, "text": f"{S.NOM}\n\n/kod – saytga kirish kodini olish. Hisobingiz bo'lmasa, o'zi ochiladi."})
+    x = {"chat_id": tid, "text": f"{S.NOM}\n\nMavzuni yozing: slayd, mustaqil ish, test yoki dars ishlanmasi tayyor bo'ladi. Fayl shu yerga keladi.\n\n/kod – kompyuterda saytga kirish kodi"}
+    if S.SAYT.startswith("https://"):
+        x["reply_markup"] = {"inline_keyboard": [[{"text": "Saytni ochish", "web_app": {"url": S.SAYT}}]]}
+    await sora("sendMessage", x)
 
 
 async def yur():
@@ -37,7 +59,12 @@ async def yur():
         keyingi = 0
         while True:
             try:
-                nom = nom or (await sora("getMe"))["username"]
+                if not nom:
+                    u = (await sora("getMe"))["username"]
+                    await sora("setMyCommands", {"commands": [{"command": "start", "description": "Boshlash"}, {"command": "kod", "description": "Saytga kirish kodi"}]})
+                    if S.SAYT.startswith("https://"):
+                        await sora("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Sayt", "web_app": {"url": S.SAYT}}})
+                    nom = u
                 for u in await sora("getUpdates", {"offset": keyingi, "timeout": 50, "allowed_updates": ["message"]}):
                     keyingi = u["update_id"] + 1
                     try:

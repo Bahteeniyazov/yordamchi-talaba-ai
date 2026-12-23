@@ -232,6 +232,7 @@ S.ish = async id => {
   q.append(tug)
   if (x.tur === "test") tug.append(yukla("O'quvchi varaqasi (Word)"), yukla("Javoblar kaliti (Word)", "?kalit=1", true))
   else tug.append(x.fayl ? yukla(x.tur === "slayd" ? "PowerPoint faylni yuklab olish" : "Word faylni yuklab olish") : el("p", {}, "Fayl muddati tugab, o'chirilgan."))
+  if (M.odam?.tg && M.tgbot && x.fayl) q.append(el("p", {style: {"margin-bottom": "14px"}}, "Fayl Telegram botga ham yuborildi: ", el("a", {href: "https://t.me/" + M.tgbot}, "@" + M.tgbot)))
   if (!x.natija) return q.append(el("p", {}, "Topshirishdan oldin o'qib chiqing, fakt va adabiyotlarni tekshiring. Fayl 30 kun saqlanadi."))
   await egasi(q, x, id)
 }
@@ -243,7 +244,7 @@ async function egasi(q, x, id) {
   q.append(el("section", {class: "qism"}, el("h2", {}, "O'quvchilarga havola"), el("div", {class: "nusxa"}, maydon("Havola", kir), el("button", {class: "tugma", onclick: async () => {
     try { await navigator.clipboard.writeText(manzil); xabar("Havola nusxalandi") } catch { kir.focus(); kir.select(); xabar("Havola belgilandi, uni nusxalang") }
   }}, "Nusxalash"), el("a", {class: "tugma ikki", href: manzil, target: "_blank"}, "Ochib ko'rish")),
-    /^(localhost|127\.)/.test(location.hostname) && el("p", {class: "xira"}, "Sayt hozir faqat shu kompyuterda ishlayapti, shuning uchun havola boshqa telefonlarda ochilmaydi."),
+    /^(localhost|127\.)/.test(location.hostname) && el("p", {class: "xira"}, "Sayt hozir faqat shu kompyuterda ishlayapti, shuning uchun havola boshqa telefonlarda ochilmaydi. «Internetga chiqarish» faylini oching."),
     x.tur === "test" && el("form", {style: {"margin-top": "20px"}, onchange: async e => { const f = new FormData(e.currentTarget); try { await amal({amal: "sozla", rejim: f.get("rejim"), vaqt: f.get("vaqt")}); xabar("Saqlandi") } catch (y) { xabar(y.message) } }}, tanlov("Rejim", "rejim", REJIM, x.sozlama.rejim || "mashq"), vaqtTanlov(x.sozlama.vaqt || 0))), nat)
   const natChiz = async () => {
     const r = await api(`ish/${id}/natijalar`), jami = x.tur === "test" ? x.natija.savollar.length : x.natija.sozlar.length
@@ -408,6 +409,13 @@ S.admin = async () => {
     el("h2", {style: {"margin-top": "44px"}}, "Parolni almashtirish"), el("form", {class: "tor-kir", style: {"margin-top": "16px"}, onsubmit: yubor(xato, async f => { await api("admin/parol", Object.fromEntries(f)); xabar("Parol almashtirildi") })},
       maydon("Login", el("input", {name: "login", required: true, autocomplete: "off"})), maydon("Yangi parol", el("input", {name: "parol", type: "password", minlength: 8, required: true, autocomplete: "new-password"})), xato, el("div", {}, el("button", {class: "tugma ikki"}, "Almashtirish")))))
 }
+// Bot ichida ochilganda Telegram ma'lumotni manzil oxiriga (#tgWebAppData=...) qo'shib beradi
+async function botdanKirish() {
+  const d = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData")
+  if (!location.hash.startsWith("#tgWebApp")) return
+  history.replaceState(null, "", location.pathname)
+  if (d) try { await api("kirish_tg", {data: d}) } catch (e) { xabar(e.message) }
+}
 async function chiz() {
   clearTimeout(taymer); clearInterval(testOyna.t)
   try {
@@ -425,4 +433,4 @@ async function chiz() {
   }
 }
 addEventListener("hashchange", chiz)
-chiz()
+botdanKirish().then(chiz)

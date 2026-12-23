@@ -165,6 +165,21 @@ async def main():
     k, d = baza.tg_kod(777), TestClient(srv)
     assert (await P(d, "kirish_kod", {"kod": k}))["odam"]["login"] == "ali"
     await P(d, "kirish_kod", {"kod": k}, 400)
+    # Mini App imzosi
+    import hashlib, hmac, time, tg
+    from urllib.parse import urlencode
+    S.TG_TOKEN = "1:sinov"
+
+    def imzo(uid, vaqt, token="1:sinov"):
+        m = {"auth_date": str(int(vaqt)), "user": json.dumps({"id": uid, "first_name": "A&B"}), "signature": "x"}
+        k = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+        return urlencode(m | {"hash": hmac.new(k, "\n".join(f"{x}={y}" for x, y in sorted(m.items())).encode(), hashlib.sha256).hexdigest()})
+    assert (await P(d, "kirish_tg", {"data": imzo(777, time.time())}))["odam"]["login"] == "ali"
+    assert (await P(d, "kirish_tg", {"data": imzo(999, time.time())}))["odam"]["login"] == "tg999"
+    for y in (imzo(777, time.time() - 9999), imzo(777, time.time(), "2:x"), imzo(5, time.time()).replace("%22id%22%3A+5", "%22id%22%3A+777"), "", "hash=1"):
+        await P(d, "kirish_tg", {"data": y}, 400)
+    S.TG_TOKEN = ""
+    assert tg.tekshir(imzo(777, time.time(), "")) is None
     baza.tg_uz(baza.bitta("SELECT id FROM odam WHERE login='ali'")[0])
     await P(a, "profil", {"eski": "xato", "yangi": "yangiparol"}, 400)
     await P(a, "profil", {"rol": "oqituvchi"})
@@ -178,6 +193,7 @@ async def main():
     assert r.status == 404
     await P(adm, "admin/parol", {"login": "ali", "parol": "yangiparol"})
     await G(a, "ishlar", 401)
+    assert list((S.MALUMOT / 'zaxira').glob('*.db'))
     print("Hammasi o'tdi", json.dumps({"balans": bal()}))
     for y in (a, b, adm, c, d):
         await y.close()
