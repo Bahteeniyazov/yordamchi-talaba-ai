@@ -43,6 +43,10 @@ python sinov/soxta.py    # login: admin, parol: admin12345, matnlar namunaviy
 python sinov/sinov.py    # avtomatik sinov
 ```
 
+## Telegram bot
+
+`TG_TOKEN` yozilsa, server bilan birga to'liq bot ham ishga tushadi: hamma ishlar, test yechish, natijalar va Telegram Stars to'lovi chat ichida. Unga ochiq internet manzili kerak emas. Windows'da `python windows/boshla.py bot`. Sinov: `python sinov/bot_sinov.py`.
+
 ## Sozlash
 
 - Narx, hajm va dizaynlar: `sozlama.py`

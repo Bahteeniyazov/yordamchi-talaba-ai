@@ -221,7 +221,7 @@ def param_ol(j, turlar):
 
 
 def pul_bor(o, p):
-    n = S.narx(p["tur"], p["hajm"], p["tarif"])
+    n = 0 if o["admin"] else S.narx(p["tur"], p["hajm"], p["tarif"])     # sayt egasi o'z kaliti hisobidan ishlatadi
     if o["balans"] < n:
         raise Xato(f"Balans yetarli emas: narxi {n:,} so'm, balansda {o['balans']:,} so'm.".replace(",", " "), 402)
     return n
@@ -305,9 +305,14 @@ async def reja(q):
     chekla(f"reja:{o['id']}", 12, 3600)
     baza.titul(o["id"], {k: matn(j, k, 150) for k in TITUL})
     koz, matnlar = await fayl_matni(fayllar)
+    mat, boblar = await reja_tuz(p, koz, matnlar, j.get("ozim") == "1")
+    return web.json_response({"id": baza.qoralama(o["id"], p, mat), "mavzu": p["mavzu"], "reja": reja_matn(boblar), "narx": pul_bor(o, p)})
+
+
+async def reja_tuz(p, koz, matnlar, ozim=False):
     try:
-        mat = await miya.material(koz, matnlar, p["til"]) if fayllar else ""
-        if j.get("ozim") == "1" and p["mavzu"]:
+        mat = await miya.material(koz, matnlar, p["til"]) if koz or matnlar else ""
+        if ozim and p["mavzu"]:
             boblar = []
         else:
             nom, boblar = await miya.reja(p, mat)
@@ -317,7 +322,7 @@ async def reja(q):
     except miya.MiyaXato as e:
         logging.warning("reja: %s", e)
         raise Xato("Reja tuzilmadi. Birozdan keyin qayta urinib ko'ring. Pul yechilmadi.", 502)
-    return web.json_response({"id": baza.qoralama(o["id"], p, mat), "mavzu": p["mavzu"], "reja": reja_matn(boblar), "narx": S.narx(p["tur"], p["hajm"], p["tarif"])})
+    return mat, boblar
 
 
 def fayl_nomi(mavzu, tur):
@@ -353,20 +358,17 @@ def ishga_tushir(o, p, ishchi, sozlama=None):
     t = asyncio.create_task(yur())
     vazifalar.add(t)
     t.add_done_callback(vazifalar.discard)
-    return web.json_response({"id": i})
+    return i
 
 
-@yollar.post("/api/ish")
-async def ish(q):
-    o, j = kim(q), await tana(q)
-    d = baza.bitta("SELECT * FROM qoralama WHERE id=? AND odam=?", str(j.get("qoralama")), o["id"])
-    if not d:
-        raise Xato("Reja eskirgan. Qaytadan tuzing.", 404)
-    p, mat = json.loads(d["param"]), d["mat"]
-    p["mavzu"] = matn(j, "mavzu", 300) or p["mavzu"]
-    boblar = reja_oqi(str(j.get("reja") or "")[:8000], p["tur"], p["hajm"])
+def titul_ol(o):
     t = json.loads(o["titul"] or "{}")
-    tit = [t.get(k, "") for k in TITUL]
+    return [t.get(k, "") for k in TITUL]
+
+
+def rejali_ish(o, p, mat, boblar):
+    """Slayd va yozma ishlar. Sayt ham, bot ham shuni chaqiradi."""
+    tit = titul_ol(o)
 
     async def ishchi(yol, holat):
         if p["tur"] == "slayd":
@@ -391,6 +393,18 @@ async def ish(q):
     return ishga_tushir(o, p, ishchi)
 
 
+@yollar.post("/api/ish")
+async def ish(q):
+    o, j = kim(q), await tana(q)
+    d = baza.bitta("SELECT * FROM qoralama WHERE id=? AND odam=?", str(j.get("qoralama")), o["id"])
+    if not d:
+        raise Xato("Reja eskirgan. Qaytadan tuzing.", 404)
+    p, mat = json.loads(d["param"]), d["mat"]
+    p["mavzu"] = matn(j, "mavzu", 300) or p["mavzu"]
+    boblar = reja_oqi(str(j.get("reja") or "")[:8000], p["tur"], p["hajm"])
+    return web.json_response({"id": rejali_ish(o, p, mat, boblar)})
+
+
 def sozlama_ol(j):
     try:
         v = int(j.get("vaqt") or 0)
@@ -399,24 +413,11 @@ def sozlama_ol(j):
     return {"rejim": "imtihon" if j.get("rejim") == "imtihon" else "mashq", "vaqt": v if v in (0, 20, 30, 45, 60, 90, 120) else 0}
 
 
-@yollar.post("/api/test")
-async def test(q):
-    o = kim(q)
-    j, fayllar = await forma(q)
-    p = param_ol(j, ("test", "krossvord", "dars"))
-    if not p["mavzu"]:
-        raise Xato("Mavzuni yozing.")
-    pul_bor(o, p)
-    koz, matnlar = await fayl_matni(fayllar)
-    t = json.loads(o["titul"] or "{}")
-    tit = [t.get(k, "") for k in TITUL]
-    if p["tur"] == "dars" and matn(j, "ustoz", 150):
-        tit[4] = matn(j, "ustoz", 150)
-        baza.titul(o["id"], t | {"ustoz": tit[4]})
-
+def oddiy_ish(o, p, koz, matnlar, tit, sozlama):
+    """Test, krossvord va dars ishlanmasi. Sayt ham, bot ham shuni chaqiradi."""
     async def ishchi(yol, holat):
         mat = ""
-        if fayllar:
+        if koz or matnlar:
             await holat(8, "Fayllar o'qilyapti")
             mat = await miya.material(koz, matnlar, p["til"])
         if p["tur"] == "dars":
@@ -433,7 +434,24 @@ async def test(q):
                 await asyncio.to_thread(hujjat.krossvord_word, p["mavzu"], p["til"], k, yol)
                 return k
         raise Xato("Bu mavzudagi so'zlardan krossvord chiqmadi, mavzuni kengroq yozing.")
-    return ishga_tushir(o, p, ishchi, sozlama_ol(j))
+    return ishga_tushir(o, p, ishchi, sozlama)
+
+
+@yollar.post("/api/test")
+async def test(q):
+    o = kim(q)
+    j, fayllar = await forma(q)
+    p = param_ol(j, ("test", "krossvord", "dars"))
+    if not p["mavzu"]:
+        raise Xato("Mavzuni yozing.")
+    pul_bor(o, p)
+    koz, matnlar = await fayl_matni(fayllar)
+    tit = titul_ol(o)
+    if p["tur"] == "dars" and matn(j, "ustoz", 150):
+        tit[4] = matn(j, "ustoz", 150)
+        baza.titul(o["id"], dict(zip(TITUL, tit)))
+
+    return web.json_response({"id": oddiy_ish(o, p, koz, matnlar, tit, sozlama_ol(j))})
 
 
 # ---------- natijalar ----------
@@ -451,7 +469,7 @@ def ish_json(x):
 
 @yollar.get("/api/ishlar")
 async def ishlar(q):
-    return web.json_response([ish_json(x) for x in baza.hammasi("SELECT * FROM ish WHERE odam=? ORDER BY id DESC LIMIT 100", kim(q)["id"])])
+    return web.json_response([ish_json(x) for x in baza.hammasi("SELECT * FROM ish WHERE odam=? AND tur<>'javob' ORDER BY id DESC LIMIT 100", kim(q)["id"])])
 
 
 @yollar.get(r"/api/ish/{i:\d{1,15}}")
@@ -485,7 +503,10 @@ async def ish_havola(q):
 
 @yollar.get(r"/api/ish/{i:\d{1,15}}/natijalar")
 async def natijalar(q):
-    x = ish_ol(q)
+    return web.json_response(natija_yig(ish_ol(q)))
+
+
+def natija_yig(x):
     u = baza.hammasi("SELECT kalit,ism,ball,n,ochdi,boshi,tugadi,javob FROM urinish WHERE ish=? ORDER BY tugadi IS NULL, ball DESC, tugadi-boshi LIMIT 500", x["id"])
     xato = []
     if x["tur"] == "test" and x["natija"]:
@@ -495,7 +516,7 @@ async def natijalar(q):
                 xato.append({"n": i + 1, "s": s["s"], "foiz": round(100 * n / len(j))})
     for y in u:
         y.pop("javob")
-    return web.json_response({"odam": u, "xato": sorted(xato, key=lambda a: -a["foiz"])[:5]})
+    return {"odam": u, "xato": sorted(xato, key=lambda a: -a["foiz"])[:5]}
 
 
 @yollar.post(r"/api/ish/{i:\d{1,15}}/amal")
@@ -597,7 +618,11 @@ def vaziyat(u, x):
 async def boshla(q):
     x = ommaviy_ol(q)
     chekla(f"bosh:{ip(q)}", 200, 600)
-    ism = re.sub(r"\s+", " ", matn(await tana(q), "ism", 60))
+    return web.json_response(vaziyat(yechishni_boshla(x, matn(await tana(q), "ism", 60)), x))
+
+
+def yechishni_boshla(x, ism):
+    ism = re.sub(r"\s+", " ", ism).strip()[:60]
     if len(ism) < 3:
         raise Xato("Ism va familiyangizni yozing.")
     ismk = sodda(ism)
@@ -606,7 +631,7 @@ async def boshla(q):
     if baza.bitta("SELECT COUNT(*) FROM urinish WHERE ish=?", x["id"])[0] >= 2000:
         raise Xato("Bu havolada urinishlar juda ko'payib ketgan.")
     k = baza.urinish_och(x["id"], ism, ismk)
-    return web.json_response(vaziyat(baza.bitta("SELECT * FROM urinish WHERE kalit=?", k), x))
+    return baza.bitta("SELECT * FROM urinish WHERE kalit=?", k)
 
 
 def urinish_ol(q):
@@ -627,16 +652,23 @@ async def yech_holat(q):
 async def yech(q):
     u, x = urinish_ol(q)
     j = await tana(q)
+    if x["tur"] == "krossvord":
+        if u["tugadi"]:
+            raise Xato("Bu urinish yakunlangan.", 409)
+        return kross_yech(u, json.loads(x["natija"]), j)
+    return web.json_response(javob_ber(u, x, j.get("n"), j.get("a")))
+
+
+def javob_ber(u, x, savol, a):
+    """Bitta savolga javobni tekshirib yozadi. Vaqt va to'g'rilik shu yerda, serverda hisoblanadi."""
     if u["tugadi"]:
         raise Xato("Bu urinish yakunlangan.", 409)
     n, soz = json.loads(x["natija"]), json.loads(x["sozlama"] or "{}")
-    if x["tur"] == "krossvord":
-        return kross_yech(u, n, j)
-    if j.get("n") != u["n"]:
+    if savol != u["n"]:
         raise Xato("Bu savolga javob berilgan. Sahifani yangilang.", 409)
     s = n["savollar"][u["n"]]
     kech = bool(soz.get("vaqt")) and time.time() > u["savol_vaqt"] + soz["vaqt"] + 4
-    a = None if kech else j.get("a")
+    a = None if kech else a
     if s.get("tur") == "o":
         a = str(a or "")[:100]
         ok = ochiq_togri(a, s["j"])
@@ -650,7 +682,7 @@ async def yech(q):
     r = {"kech": kech, "tugadi": u["n"] + 1 == len(n["savollar"])}
     if soz.get("rejim") != "imtihon":
         r |= {"ok": ok, "togri": togri, "izoh": s.get("i", "")}
-    return web.json_response(r)
+    return r
 
 
 def kross_yech(u, n, j):
@@ -741,6 +773,8 @@ async def tozalovchi(app):
 def ilova():
     baza.ulan()
     baza.uzilganlar()
+    import bot              # bot shu faylni chaqiradi, shuning uchun bu yerda ulanadi
+    tg.ishlov = bot.yangilanish
     a = web.Application(middlewares=[qobiq], client_max_size=2**20)
     a.add_routes(yollar)
     a.router.add_get("/", bosh)

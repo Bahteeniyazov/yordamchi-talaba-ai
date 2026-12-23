@@ -29,9 +29,10 @@ def ulan():
     CREATE INDEX IF NOT EXISTS urinish_ish ON urinish(ish);
     """)
     # eski bazaga yangi ustunlar
-    for j, u in (("odam", "rol TEXT DEFAULT ''"), ("odam", "taklif INTEGER"), ("odam", "taklif_kod TEXT"), ("odam", "tg INTEGER"), ("ish", "sozlama TEXT DEFAULT '{}'")):
+    for j, u in (("odam", "rol TEXT DEFAULT ''"), ("odam", "taklif INTEGER"), ("odam", "taklif_kod TEXT"), ("odam", "tg INTEGER"), ("toldirish", "charge TEXT"), ("toldirish", "stars INTEGER"), ("ish", "sozlama TEXT DEFAULT '{}'")):
         if u.split()[0] not in {x["name"] for x in _c.execute(f"PRAGMA table_info({j})")}:
             _c.execute(f"ALTER TABLE {j} ADD COLUMN {u}")
+    _c.execute("CREATE UNIQUE INDEX IF NOT EXISTS toldirish_charge ON toldirish(charge)")
     _c.execute("CREATE UNIQUE INDEX IF NOT EXISTS odam_tg ON odam(tg)")
     _c.execute("CREATE UNIQUE INDEX IF NOT EXISTS odam_taklif ON odam(taklif_kod)")
     if S.ADMIN_LOGIN and S.ADMIN_PAROL:
@@ -163,8 +164,8 @@ def _kod_yoz(kod, uid, tur, soniya):
     _c.execute("INSERT INTO tgkod VALUES(?,?,?,?)", (_k(kod), uid, tur, time.time() + soniya))
     return kod
 
-def ulash_kod(uid):
-    return _kod_yoz(secrets.token_urlsafe(16), uid, "ulash", 900)
+def ulash_kod(uid, soniya=900):
+    return _kod_yoz(secrets.token_urlsafe(16), uid, "ulash", soniya)
 
 def kod_ol(kod, tur):
     """Kod bir marta ishlaydi."""
@@ -174,23 +175,30 @@ def kod_ol(kod, tur):
     return x["odam"] if x else None
 
 def tg_ula(kod, tid):
-    if bitta("SELECT 1 FROM odam WHERE tg=?", tid):
+    eski = bitta("SELECT * FROM odam WHERE tg=?", tid)
+    if eski and not eski["login"].startswith("tg"):
         return False
     uid = kod_ol(kod, "ulash")
     if uid:
+        if eski:
+            # botda o'zi ochilgan hisob: puli (sovg'adan tashqari) va ishlari asosiy hisobga o'tadi
+            _c.execute("UPDATE odam SET tg=NULL,balans=0 WHERE id=?", (eski["id"],))
+            _c.execute("UPDATE odam SET balans=balans+? WHERE id=?", (max(0, eski["balans"] - S.SOVGA), uid))
+            _c.execute("UPDATE ish SET odam=? WHERE odam=?", (uid, eski["id"]))
+            _c.execute("UPDATE toldirish SET odam=? WHERE odam=?", (uid, eski["id"]))
         _c.execute("UPDATE odam SET tg=? WHERE id=?", (tid, uid))
     return bool(uid)
 
 def tg_uz(uid):
     _c.execute("UPDATE odam SET tg=NULL WHERE id=?", (uid,))
 
-def tg_odam(tid):
+def tg_odam(tid, taklif=""):
     """Telegram egasining hisobi, bo'lmasa yangi ochiladi."""
     o = bitta("SELECT id FROM odam WHERE tg=?", tid)
     if o:
         uid = o["id"]
     else:
-        uid = royxat(f"tg{tid}", xesh(secrets.token_urlsafe(24))) or royxat(f"tg{tid}_{secrets.token_hex(2)}", xesh(secrets.token_urlsafe(24)))
+        uid = royxat(f"tg{tid}", xesh(secrets.token_urlsafe(24)), taklif) or royxat(f"tg{tid}_{secrets.token_hex(2)}", xesh(secrets.token_urlsafe(24)))
         _c.execute("UPDATE odam SET tg=? WHERE id=?", (tid, uid))
     return uid
 
@@ -228,3 +236,17 @@ def zaxira():
         n.close()
         for e in sorted(p.glob("baza-*.db"))[:-7]:
             e.unlink()
+
+def stars_tolov(uid, charge, summa, stars):
+    """Telegram Stars to'lovi. Bir to'lov ikki marta hisoblanmaydi."""
+    n = _c.execute("INSERT OR IGNORE INTO toldirish(odam,summa,holat,vaqt,charge,stars) VALUES(?,?,'kutilmoqda',?,?,?)", (uid, summa, time.time(), charge, stars))
+    return n.rowcount == 1 and toldirish_hal(n.lastrowid, True)
+
+def stars_qaytdi(charge):
+    x = bitta("SELECT * FROM toldirish WHERE charge=? AND holat='tasdiqlandi'", charge)
+    if x:
+        _c.execute("UPDATE toldirish SET holat='qaytarildi' WHERE id=?", (x["id"],))
+        _c.execute("UPDATE odam SET balans=MAX(0,balans-?) WHERE id=?", (x["summa"], x["odam"]))
+
+def pul(uid, summa):
+    _c.execute("UPDATE odam SET balans=MAX(0,balans+?) WHERE id=?", (summa, uid))

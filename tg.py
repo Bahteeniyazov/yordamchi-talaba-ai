@@ -12,6 +12,7 @@ import sozlama as S
 
 nom = ""
 _s = None
+_v = set()
 
 
 async def sora(usul, tana=None, **k):
@@ -36,19 +37,24 @@ def tekshir(data):
     return None
 
 
-async def xabar_kel(m):
-    if m.get("chat", {}).get("type") != "private" or not m.get("text"):
-        return
-    tid, t = m["from"]["id"], m["text"].strip()
-    if t.startswith("/start ulash_"):
-        ok = baza.tg_ula(t[13:], tid)
-        return await sora("sendMessage", {"chat_id": tid, "text": "Ulandi. Endi tayyor fayllar shu yerga ham keladi.\nSaytga kirish kodi: /kod" if ok else "Kod eskirgan yoki bu Telegram boshqa hisobga ulangan. Saytdagi Profil bo'limidan qaytadan urinib ko'ring."})
-    if t == "/kod":
-        return await sora("sendMessage", {"chat_id": tid, "text": f"Saytga kirish kodi: {baza.tg_kod(tid)}\n5 daqiqa ishlaydi. Uni hech kimga bermang."})
-    x = {"chat_id": tid, "text": f"{S.NOM}\n\nMavzuni yozing: slayd, mustaqil ish, test yoki dars ishlanmasi tayyor bo'ladi. Fayl shu yerga keladi.\n\n/kod – kompyuterda saytga kirish kodi"}
-    if S.SAYT.startswith("https://"):
-        x["reply_markup"] = {"inline_keyboard": [[{"text": "Saytni ochish", "web_app": {"url": S.SAYT}}]]}
-    await sora("sendMessage", x)
+async def ishlov(u):
+    """Kelgan xabarni qayta ishlovchi. Uni server.py bot.py dagi funksiyaga almashtiradi."""
+
+
+async def yukla(fayl_id):
+    f = await sora("getFile", {"file_id": fayl_id})
+    async with _s.get(f"https://api.telegram.org/file/bot{S.TG_TOKEN}/{f['file_path']}") as r:
+        r.raise_for_status()
+        return await r.read()
+
+
+async def hujjat_yubor(tid, baytlar, fnom, izoh="", **k):
+    d = aiohttp.FormData()
+    d.add_field("chat_id", str(tid))
+    if izoh:
+        d.add_field("caption", izoh)
+    d.add_field("document", baytlar, filename=fnom)
+    return await sora("sendDocument", d, **k)
 
 
 async def yur():
@@ -61,16 +67,19 @@ async def yur():
             try:
                 if not nom:
                     u = (await sora("getMe"))["username"]
-                    await sora("setMyCommands", {"commands": [{"command": "start", "description": "Boshlash"}, {"command": "kod", "description": "Saytga kirish kodi"}]})
+                    await sora("setMyCommands", {"commands": [{"command": "start", "description": "Boshlash"}, {"command": "yordam", "description": "Narxlar va yordam"}, {"command": "paysupport", "description": "To'lov bo'yicha yordam"}]})
                     if S.SAYT.startswith("https://"):
                         await sora("setChatMenuButton", {"menu_button": {"type": "web_app", "text": "Sayt", "web_app": {"url": S.SAYT}}})
                     nom = u
-                for u in await sora("getUpdates", {"offset": keyingi, "timeout": 50, "allowed_updates": ["message"]}):
+                    print(f"\nBOT ISHLAYAPTI: https://t.me/{nom}")
+                    a = baza.bitta("SELECT id,tg FROM odam WHERE admin=1")
+                    if a and not a["tg"]:
+                        print(f"Siz bot egasi ekaningizni bildirish uchun shu havolani o'z Telegramingizda oching (1 soat ishlaydi, hech kimga bermang):\nhttps://t.me/{nom}?start=ulash_{baza.ulash_kod(a['id'], 3600)}\n")
+                for u in await sora("getUpdates", {"offset": keyingi, "timeout": 50, "allowed_updates": ["message", "callback_query", "pre_checkout_query"]}):
                     keyingi = u["update_id"] + 1
-                    try:
-                        await xabar_kel(u.get("message") or {})
-                    except Exception:
-                        logging.exception("telegram xabari")
+                    t = asyncio.create_task(ishlov(u))       # uzoq ish boshqa odamlarni kutdirmasin
+                    _v.add(t)
+                    t.add_done_callback(_v.discard)
             except Exception as e:
                 # xato matnida token bo'lishi mumkin, faqat turi yoziladi
                 logging.warning("telegram: %s", str(e) if isinstance(e, RuntimeError) else type(e).__name__)
@@ -82,10 +91,6 @@ async def fayl(uid, yol, fnom):
     if not (_s and nom and o and o["tg"]):
         return
     try:
-        d = aiohttp.FormData()
-        d.add_field("chat_id", str(o["tg"]))
-        d.add_field("caption", "Ishingiz tayyor. Topshirishdan oldin o'qib chiqing.")
-        d.add_field("document", yol.read_bytes(), filename=fnom)
-        await sora("sendDocument", d)
+        await hujjat_yubor(o["tg"], yol.read_bytes(), fnom, "Tayyor. Topshirishdan oldin o'qib chiqing, fakt va adabiyotlarni tekshiring.")
     except Exception as e:
         logging.warning("telegram fayl: %s", type(e).__name__)

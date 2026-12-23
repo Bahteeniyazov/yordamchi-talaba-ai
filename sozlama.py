@@ -28,6 +28,9 @@ MALUMOT = Path(os.getenv("MALUMOT", str(PAPKA / "malumot")))   # baza va tayyor 
 SOVGA = 2000            # yangi foydalanuvchiga sovg'a, so'm
 TAKLIF = 1000           # taklif qilingan do'st birinchi marta balans to'ldirsa, taklif qilganga beriladi
 KUCHLI = 1.5            # "Kuchli" tarif narxi standartdan necha barobar
+# botda to'lov: (Telegram Stars, balansga tushadigan so'm)
+STARS = [(25, 4000), (50, 8000), (100, 16000), (250, 40000)]
+JAVOB_NARX = 1000       # botda "Testga javob" xizmati
 SAQLASH_KUN = 30        # tayyor fayllar necha kun turadi
 
 # hajm: nomi -> (so'z, slayd yoki savol soni, narxi so'mda)
