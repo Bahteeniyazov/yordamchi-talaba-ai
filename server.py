@@ -7,6 +7,7 @@ import re
 import tempfile
 import time
 from collections import defaultdict, deque
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from urllib.parse import quote
 
@@ -321,8 +322,18 @@ async def reja_tuz(p, koz, matnlar, ozim=False):
                 boblar = boblar[:S.TURLAR["slayd"]["hajm"][p["hajm"]][0] - 1]
     except miya.MiyaXato as e:
         logging.warning("reja: %s", e)
-        raise Xato("Reja tuzilmadi. Birozdan keyin qayta urinib ko'ring. Pul yechilmadi.", 502)
+        raise Xato(sabab(e, "Reja tuzilmadi. Birozdan keyin qayta urinib ko'ring.") + " Pul yechilmadi.", 502)
     return mat, boblar
+
+
+def sabab(e, umumiy):
+    """Xato sababini foydalanuvchi tilida aytadi."""
+    x = e.exceptions[0] if isinstance(e, ExceptionGroup) else e
+    if isinstance(x, miya.MiyaLimit):
+        return "AI xizmatining bugungi limiti tugadi, ertaga qayta urinib ko'ring."
+    if isinstance(x, miya.MiyaXato) and str(x).startswith("429"):
+        return "AI hozir juda band. Bir-ikki daqiqadan keyin qayta urinib ko'ring."
+    return str(x) if isinstance(x, Xato) else umumiy
 
 
 def fayl_nomi(mavzu, tur):
@@ -352,7 +363,7 @@ def ishga_tushir(o, p, ishchi, sozlama=None):
         except Exception as e:
             logging.exception("ish %s", i)
             yol.unlink(missing_ok=True)
-            baza.ish_bekor(i, (str(e) if isinstance(e, Xato) else "Ish tayyor bo'lmadi.") + " Pul balansga qaytdi.")
+            baza.ish_bekor(i, sabab(e, "Ish tayyor bo'lmadi.") + " Pul balansga qaytdi.")
         finally:
             band.discard(o["id"])
     t = asyncio.create_task(yur())
@@ -768,6 +779,7 @@ async def tozalovchi(app):
     yield
     for x in t:
         x.cancel()
+    await miya.yop()
 
 
 def ilova():
@@ -785,8 +797,26 @@ def ilova():
     return a
 
 
+class Yashir(logging.Formatter):
+    """Kalit va token jurnalga tushmasin."""
+    def format(self, r):
+        t = super().format(r)
+        for x in (S.TG_TOKEN, S.GEMINI_KEY, S.ADMIN_PAROL):
+            t = t.replace(x, "***") if x else t
+        return t
+
+
+def jurnal():
+    S.MALUMOT.mkdir(parents=True, exist_ok=True)
+    k = [logging.StreamHandler(), RotatingFileHandler(S.MALUMOT / "jurnal.txt", maxBytes=1_000_000, backupCount=1, encoding="utf-8")]
+    for x in k:
+        x.setFormatter(Yashir("%(asctime)s %(levelname)s %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=k)
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+
+
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    jurnal()
     yoq = [k for k in ("GEMINI_KEY", "ADMIN_LOGIN", "ADMIN_PAROL") if not getattr(S, k)]
     if yoq:
         raise SystemExit(".env faylida to'ldirilmagan: " + ", ".join(yoq))

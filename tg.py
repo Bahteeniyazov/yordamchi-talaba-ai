@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import logging
+import socket
 import time
 from urllib.parse import parse_qsl
 import aiohttp
@@ -16,8 +17,11 @@ _v = set()
 
 
 async def sora(usul, tana=None, **k):
+    bosh = time.monotonic()
     async with _s.post(f"https://api.telegram.org/bot{S.TG_TOKEN}/{usul}", **({"data": tana} if isinstance(tana, aiohttp.FormData) else {"json": tana or {}}), **k) as r:
         j = await r.json(content_type=None)
+        if usul != "getUpdates" and time.monotonic() - bosh > 1:
+            logging.info("Telegram %s: %.1f s", usul, time.monotonic() - bosh)
         if not j.get("ok"):
             raise RuntimeError(f"{usul}: {j.get('description')}")
         return j["result"]
@@ -61,7 +65,7 @@ async def yur():
     global nom, _s
     if not S.TG_TOKEN:
         return
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=70), trust_env=True) as _s:
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=70), trust_env=True, connector=aiohttp.TCPConnector(family=socket.AF_INET, keepalive_timeout=90, ttl_dns_cache=600)) as _s:
         keyingi = 0
         while True:
             try:

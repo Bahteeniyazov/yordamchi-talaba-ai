@@ -65,7 +65,9 @@ async def yangilanish(u):
     tid = (c or m)["from"]["id"]
     try:
         if c:
-            await tg.sora("answerCallbackQuery", {"callback_query_id": c["id"]})
+            z = asyncio.create_task(tugma_javobi(c["id"]))      # javobni kutib turmaydi
+            V.vazifalar.add(z)
+            z.add_done_callback(V.vazifalar.discard)
         if m.get("photo") or m.get("document"):
             if not c:
                 return await fayl_keldi(tid, m)
@@ -86,6 +88,13 @@ async def yangilanish(u):
             await ayt(tid, "Xatolik yuz berdi. Birozdan keyin qayta urinib ko'ring.", menyu=True)
         except Exception:
             pass
+
+
+async def tugma_javobi(i):
+    try:
+        await tg.sora("answerCallbackQuery", {"callback_query_id": i})
+    except Exception:
+        pass                            # eskirgan tugma
 
 
 # ---------- matn ----------
@@ -549,7 +558,7 @@ async def javob_yoz(tid):
     except Exception as e:
         logging.warning("testga javob: %s", e)
         baza.ish_bekor(i, "")
-        raise Xato("Javob tayyor bo'lmadi." + (" Pul balansga qaytdi." if narx else "") + " Birozdan keyin qayta urinib ko'ring.")
+        raise Xato(V.sabab(e, "Javob tayyor bo'lmadi.") + (" Pul balansga qaytdi." if narx else "") + " Birozdan keyin qayta urinib ko'ring.")
 
 
 # ---------- balans, Telegram Stars ----------

@@ -17,7 +17,7 @@ M = "Raqamli iqtisodiyot sharoitida korxonalar faoliyatini boshqarish yangi yond
 SOZ = "bozor talab taklif narx foyda soliq kapital kredit bank valyuta eksport import tovar daromad byudjet inflyatsiya mehnat o'sish g'oya tadbirkor raqobat iste'mol investitsiya aksiya".split()
 
 
-async def sora(m, fayllar=(), json_kerak=False):
+async def sora(m, fayllar=(), json_kerak=False, puxta=False):
     await asyncio.sleep(.15)
     if "XATO" in m:
         raise miya.MiyaXato("429")
