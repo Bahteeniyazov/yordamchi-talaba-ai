@@ -25,6 +25,7 @@ SAVOL = {"v": "variantli", "t": "to'g'ri/noto'g'ri", "o": "ochiq", "a": "aralash
 VAQT = [0, 20, 30, 45, 60, 90, 120]
 DARAJA = ["oson", "o'rta", "qiyin"]
 som = lambda n: f"{n:,} so'm".replace(",", " ")
+narx_y = lambda n: f", {som(n)}" if n else ""
 
 
 def tugma(*q):
@@ -37,7 +38,7 @@ BEKOR = [("Bekor qilish", "bekor")]
 async def ayt(tid, matn, kb=None, menyu=False):
     x = {"chat_id": tid, "text": matn[:4096], "link_preview_options": {"is_disabled": True}}
     if menyu:
-        kb = {"keyboard": [[{"text": y} for y in q] for q in MENYU], "resize_keyboard": True}
+        kb = {"keyboard": [[{"text": y} for y in q if not (S.BEPUL and "Balans" in y)] for q in MENYU], "resize_keyboard": True}
     if kb:
         x["reply_markup"] = kb
     return await tg.sora("sendMessage", x)
@@ -118,7 +119,7 @@ async def matn_keldi(tid, t):
         return await ayt(tid, "Qaysi ish?", tugma(*[[(S.TURLAR[k]["nom"], f"tur:{k}")] for k in YOZMA]))
     if t == "💡 Testga javob":
         holat[tid] = {"qadam": "javob", "fayl": [], "matn": []}
-        return await ayt(tid, f"Test yoki savollarni yuboring: matn, rasm, PDF yoki Word. Javobini sababi bilan yozaman.\nNarxi: {som(0 if odam(tid)['admin'] else S.JAVOB_NARX)}", tugma(BEKOR))
+        return await ayt(tid, "Test yoki savollarni yuboring: matn, rasm, PDF yoki Word. Javobini sababi bilan yozaman." + ("" if S.BEPUL or odam(tid)["admin"] else f"\nNarxi: {som(S.JAVOB_NARX)}"), tugma(BEKOR))
     if t == "📁 Ishlarim":
         return await ishlarim(tid)
     if t == "💳 Balans":
@@ -177,15 +178,18 @@ async def start(tid, a):
     uid = baza.tg_odam(tid, a[2:] if a.startswith("d_") else "")
     o = baza.bitta("SELECT * FROM odam WHERE id=?", uid)
     await ayt(tid, f"Assalomu alaykum! Men {S.NOM} botiman.\n\nMavzuni yozasiz, men slayd, mustaqil ish, kurs ishi, test yoki dars ishlanmasini tayyorlab, faylini shu yerga yuboraman.\n\n"
-                   + ("Siz bot egasisiz, ishlar siz uchun bepul." if o["admin"] else f"Balansingiz: {som(o['balans'])}") + "\n\nPastdan kerakli ishni tanlang.", menyu=True)
+                   + ("Siz bot egasisiz. Boshqaruv: /admin" if o["admin"] else f"Bot hozir bepul: kuniga {S.KUNLIK} ta ish." if S.BEPUL else f"Balansingiz: {som(o['balans'])}") + "\n\nPastdan kerakli ishni tanlang.", menyu=True)
     if S.SAYT.startswith("https://"):
         await tg.sora("sendMessage", {"chat_id": tid, "text": "Saytda ham ishlatsa bo'ladi, balans umumiy.", "reply_markup": {"inline_keyboard": [[{"text": "Saytni ochish", "web_app": {"url": S.SAYT}}]]}})
 
 
 async def yordam(tid):
-    q = ["Narxlar:"]
-    q += [f"{v['nom']}: " + ", ".join(f"{h} {som(n)}" for h, (_, n) in v["hajm"].items()) for v in S.TURLAR.values()]
-    q += [f"Testga javob: {som(S.JAVOB_NARX)}", "", "Ish chiqmasa, pul balansga qaytadi.",
+    if S.BEPUL:
+        q = [f"Bot hozir bepul. Kuniga {S.KUNLIK} ta ish, shundan {S.KUNLIK_KURS} tasi kurs ishi bo'lishi mumkin.", ""]
+    else:
+        q = ["Narxlar:"] + [f"{v['nom']}: " + ", ".join(f"{h} {som(n)}" for h, (_, n) in v["hajm"].items()) for v in S.TURLAR.values()]
+        q += [f"Testga javob: {som(S.JAVOB_NARX)}", "", "Ish chiqmasa, pul balansga qaytadi."]
+    q += [
           "Matnni sun'iy intellekt yozadi va u xato qilishi mumkin. Topshirishdan oldin o'qib chiqing, fakt va adabiyotlarni tekshiring.",
           "Yuborgan matn, rasm va fayllaringiz ishni bajarish uchun Google Gemini xizmatiga uzatiladi. Shaxsiy hujjat yubormang."]
     await ayt(tid, "\n".join(q), menyu=True)
@@ -206,10 +210,13 @@ async def admin(tid, t):
         await tg.sora("refundStarPayment", {"user_id": x["tg"], "telegram_payment_charge_id": x["charge"]})
         baza.stars_qaytdi(x["charge"])
         return await ayt(tid, f"{x['stars']} ⭐ qaytarildi.")
+    if q[0] in ("/bepul", "/pullik"):
+        baza.bepul_qil(q[0] == "/bepul")
+        return await ayt(tid, f"Bot endi bepul: har odamga kuniga {S.KUNLIK} ta ish." if S.BEPUL else "Bot endi pullik: narxlar va balans yoqildi. Narxlar: /yordam", menyu=True)
     b = lambda s: baza.bitta(s)[0] or 0
-    await ayt(tid, f"Foydalanuvchilar: {b('SELECT COUNT(*) FROM odam')}\nStars tushumi: {b('SELECT SUM(stars) FROM toldirish WHERE holat=' + chr(39) + 'tasdiqlandi' + chr(39))} ⭐\n"
+    await ayt(tid, f"Rejim: {'bepul' if S.BEPUL else 'pullik'}\nFoydalanuvchilar: {b('SELECT COUNT(*) FROM odam')}\nStars tushumi: {b('SELECT SUM(stars) FROM toldirish WHERE holat=' + chr(39) + 'tasdiqlandi' + chr(39))} ⭐\n"
                    f"Tayyor ishlar: {b('SELECT COUNT(*) FROM ish WHERE holat=' + chr(39) + 'tayyor' + chr(39))}\nChiqmagan ishlar: {b('SELECT COUNT(*) FROM ish WHERE holat=' + chr(39) + 'xato' + chr(39))}\n\n"
-                   "/pul LOGIN SUMMA – balansga qo'shish (minus = ayirish)\n/qaytar KOD – Stars to'lovini qaytarish")
+                   "/bepul yoki /pullik – rejimni almashtirish\n/pul LOGIN SUMMA – balansga qo'shish (minus = ayirish)\n/qaytar KOD – Stars to'lovini qaytarish")
 
 
 # ---------- ish tanlash ----------
@@ -217,7 +224,7 @@ async def tanla(tid, tur):
     holat[tid] = {"qadam": "hajm", "p": {"tur": tur}, "fayl": [], "band": False}
     o = odam(tid)
     v = S.TURLAR[tur]
-    await ayt(tid, f"{v['nom']}. Hajmini tanlang:", tugma(*[[(h if o["admin"] else f"{h}, {som(n)}", f"hajm:{i}")] for i, (h, (_, n)) in enumerate(v["hajm"].items())], BEKOR))
+    await ayt(tid, f"{v['nom']}. Hajmini tanlang:", tugma(*[[(h + ("" if o["admin"] else narx_y(S.narx(tur, h))), f"hajm:{i}")] for i, h in enumerate(v["hajm"])], BEKOR))
 
 
 async def bosildi(tid, mid, d):
@@ -542,7 +549,8 @@ async def yech_javob(tid, n, a):
 # ---------- testga javob ----------
 async def javob_yoz(tid):
     h, o = holat[tid], odam(tid)
-    narx = 0 if o["admin"] else S.JAVOB_NARX
+    V.chek(o, "javob")
+    narx = 0 if o["admin"] or S.BEPUL else S.JAVOB_NARX
     V.chekla(f"javob:{o['id']}", 30, 3600)
     i = baza.ish_boshla(o["id"], "javob", "Testga javob", "uz", narx)
     if i is None:
@@ -563,6 +571,8 @@ async def javob_yoz(tid):
 
 # ---------- balans, Telegram Stars ----------
 async def balans(tid):
+    if S.BEPUL:
+        return await ayt(tid, f"Bot hozir bepul, to'lov kerak emas. Kuniga {S.KUNLIK} ta ish tayyorlashingiz mumkin.", menyu=True)
     o = odam(tid)
     await ayt(tid, f"Balansingiz: {som(o['balans'])}\n\nTo'ldirish uchun paketni tanlang. To'lov Telegram Stars orqali.\n\n"
                    f"Do'stingiz shu havola bilan kirib, balansini birinchi marta to'ldirsa, sizga {som(S.TAKLIF)} qo'shiladi:\nhttps://t.me/{tg.nom}?start=d_{baza.taklif_kod(o['id'])}",

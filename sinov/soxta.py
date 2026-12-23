@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-os.environ.update(GEMINI_KEY="x", ADMIN_LOGIN="admin", ADMIN_PAROL="admin12345", KARTA="0000 0000 0000 0000", ALOQA="@namuna", MALUMOT=tempfile.mkdtemp(), HTTPS="0", TG_TOKEN="", PEXELS_KEY="")
+os.environ.update(GEMINI_KEY="x", ADMIN_LOGIN="admin", ADMIN_PAROL="admin12345", KARTA="0000 0000 0000 0000", ALOQA="@namuna", MALUMOT=tempfile.mkdtemp(), HTTPS="0", BEPUL=os.getenv("BEPUL", "0"), TG_TOKEN="", PEXELS_KEY="")
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import miya
 import rasm

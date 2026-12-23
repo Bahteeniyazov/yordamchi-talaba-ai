@@ -4,6 +4,7 @@ let M, taymer, belgi = 0
 const xotira = {mavzu: ""}
 const YOZMA = ["mustaqil", "referat", "kurs", "maqola", "ilmiy"]
 const TIT = {otm: "O'quv yurti", fakultet: "Fakultet yoki kafedra", guruh: "Guruh yoki sinf", talaba: "Ism-familiyangiz", ustoz: "O'qituvchi"}
+const pul = n => n ? som(n) : "bepul"
 const som = n => String(n).replace(/\B(?=(\d{3})+$)/g, " ") + " so'm"
 
 function el(teg, xos = {}, ...bola) {
@@ -34,14 +35,14 @@ function tepa() {
   const o = M.odam
   document.getElementById("nav").replaceChildren(...[["#/slayd", "Slayd"], ["#/yozma", "Yozma ish"], ["#/test", "Test va krossvord"], o?.rol === "oqituvchi" ? ["#/dars", "Dars ishlanmasi"] : ["#/loyiha", "Loyiha ishi"], o && ["#/ishlarim", "Ishlarim"], o?.admin && ["#/admin", "Admin"]]
     .filter(Boolean).map(([h, n]) => el("a", {href: "/" + h, "aria-current": bu === h && "page"}, n)))
-  document.getElementById("hisob").replaceChildren(...(o ? [el("a", {class: "tugma ikki kichik raqam", href: "/#/balans"}, som(o.balans)), el("a", {href: "/#/profil"}, "Profil"), el("button", {class: "havola", onclick: async () => { await api("chiqish", {}); await yangila(); location.hash = "#/"; chiz() }}, "Chiqish")]
+  document.getElementById("hisob").replaceChildren(...(o ? [M.bepul ? "" : el("a", {class: "tugma ikki kichik raqam", href: "/#/balans"}, som(o.balans)), el("a", {href: "/#/profil"}, "Profil"), el("button", {class: "havola", onclick: async () => { await api("chiqish", {}); await yangila(); location.hash = "#/"; chiz() }}, "Chiqish")]
     : [el("a", {class: "tugma kichik", href: "/#/kirish"}, "Kirish")]))
 }
 // ---- bo'laklar
 const maydon = (nom, kir, izoh) => { kir.id ||= "m" + ++belgi; return el("div", {class: "maydon"}, el("label", {for: kir.id}, nom), kir, izoh && el("small", {}, izoh)) }
 const tanlov = (nom, name, q, bor) => el("fieldset", {class: "maydon"}, el("legend", {}, nom), el("div", {class: "tanlov"}, q.map(([v, t, s]) => el("label", {}, el("input", {type: "radio", name, value: v, checked: v === bor}), el("span", {}, t, s && el("small", {}, s))))))
 const tilTanlov = () => maydon("Ish tili", el("select", {name: "til"}, Object.entries(M.tillar).map(([k, v]) => el("option", {value: k}, v))))
-const hajmlar = (tur, kuchli, bor) => tanlov("Hajmi", "hajm", M.turlar[tur].hajm.map(h => [h.nom, h.nom, som(kuchli && h.kuchli || h.narx)]), bor || M.turlar[tur].hajm[0].nom)
+const hajmlar = (tur, kuchli, bor) => tanlov("Hajmi", "hajm", M.turlar[tur].hajm.map(h => [h.nom, h.nom, pul(kuchli && h.kuchli || h.narx)]), bor || M.turlar[tur].hajm[0].nom)
 const belgilash = (name, matn, bor) => el("label", {class: "belgi"}, el("input", {type: "checkbox", name, value: "1", checked: bor}), el("span", {}, matn))
 const faylMaydon = (nom, kir, izoh) => maydon(nom, kir, izoh + " 6 tagacha JPG, PNG, PDF, DOCX, PPTX yoki TXT, jami 13 MB.")
 const faylKir = () => el("input", {type: "file", name: "fayl", multiple: true, accept: ".jpg,.jpeg,.png,.webp,.pdf,.docx,.pptx,.txt"})
@@ -95,9 +96,9 @@ S[""] = () => {
       el("p", {style: {"margin-top": "28px"}}, el("button", {class: "tugma"}, "Boshlash"))), namuna)),
     el("div", {class: "xona"}, el("h2", {}, "Qanday ishlaydi"), el("ol", {class: "qadam"},
       el("li", {}, el("h3", {}, "Mavzu va talablar"), el("p", {}, "Mavzuni yozasiz. Topshiriq rasmi yoki PDF bo'lsa, uni ham yuklaysiz.")),
-      el("li", {}, el("h3", {}, "Rejani tasdiqlash"), el("p", {}, "Avval reja chiqadi. Uni o'zgartirasiz yoki o'zingiznikini yozasiz. Pul shu bosqichdan keyin yechiladi.")),
-      el("li", {}, el("h3", {}, "Tayyor fayl"), el("p", {}, "Word yoki PowerPoint faylni yuklab olasiz. Ish chiqmasa, pul balansga qaytadi."))),
-      el("h2", {}, "Nimalar tayyorlanadi"), el("table", {class: "royxat"}, el("tbody", {}, Object.values(M.turlar).map(v => el("tr", {}, el("td", {}, el("b", {}, v.nom)), el("td", {class: "xira yashir"}, v.hajm.map(h => h.nom).join(", ")), el("td", {class: "raqam"}, som(v.hajm[0].narx) + "dan"))))),
+      el("li", {}, el("h3", {}, "Rejani tasdiqlash"), el("p", {}, "Avval reja chiqadi. Uni o'zgartirasiz yoki o'zingiznikini yozasiz. " + (M.bepul ? "" : "Pul shu bosqichdan keyin yechiladi."))),
+      el("li", {}, el("h3", {}, "Tayyor fayl"), el("p", {}, "Word yoki PowerPoint faylni yuklab olasiz. " + (M.bepul ? `Hozir bepul: kuniga ${M.kunlik} ta ish.` : "Ish chiqmasa, pul balansga qaytadi.")))),
+      el("h2", {}, "Nimalar tayyorlanadi"), el("table", {class: "royxat"}, el("tbody", {}, Object.values(M.turlar).map(v => el("tr", {}, el("td", {}, el("b", {}, v.nom)), el("td", {class: "xira yashir"}, v.hajm.map(h => h.nom).join(", ")), el("td", {class: "raqam"}, v.hajm[0].narx ? som(v.hajm[0].narx) + "dan" : "bepul"))))),
       !M.odam && M.sovga > 0 && el("p", {style: {"margin-top": "24px", "font-weight": "600"}}, `Hisob ochsangiz, balansingizga ${som(M.sovga)} sovg'a tushadi.`),
       el("p", {class: "xira", style: {"margin-top": "28px"}}, "Matnni sun'iy intellekt yozadi va u xato qilishi mumkin. Topshirishdan oldin o'qib chiqing, fakt va adabiyotlarni tekshiring.")))
 }
@@ -157,7 +158,7 @@ function rejaliSahifa(turlar, sarlavha, tavsif) {
     !slayd && belgilash("snoska", "Snoska (sahifa osti izohi) qo'shilsin"),
     el("details", {}, el("summary", {}, "Titul ma'lumotlari"), el("div", {}, Object.entries(TIT).map(([k, n]) => maydon(n, el("input", {name: k, maxlength: 150, value: t[k] || ""}))))),
     belgilash("ozim", "Rejani o'zim yozaman"),
-    xato, el("div", {class: "yakun"}, el("button", {class: "tugma", "data-kut": "Reja tuzilyapti…"}, "Reja tuzish"), el("span", {class: "xira"}, "Bu bosqichda pul yechilmaydi")))
+    xato, el("div", {class: "yakun"}, el("button", {class: "tugma", "data-kut": "Reja tuzilyapti…"}, "Reja tuzish"), !M.bepul && el("span", {class: "xira"}, "Bu bosqichda pul yechilmaydi")))
   asosiy.replaceChildren(el("div", {class: "xona"}, el("h1", {}, sarlavha), el("p", {class: "xira", style: {"margin-top": "8px"}}, tavsif), el("div", {class: "ish"}, forma, yon)))
   korsat()
 }
@@ -168,8 +169,8 @@ function rejaSahifa(r, f) {
     const j = await api("ish", {qoralama: r.id, mavzu: x.get("mavzu"), reja: x.get("reja")}); xotira.mavzu = ""; location.hash = "#/ish/" + j.id
   })}, maydon("Mavzu", el("input", {name: "mavzu", required: true, maxlength: 300, value: r.mavzu})),
     maydon("Reja", (() => { const x = el("textarea", {class: "reja", name: "reja", required: true}); x.value = r.reja; return x })(), slayd ? "Har qator bitta slayd sarlavhasi. Titul slaydi o'zi qo'shiladi." : "Har qator bitta bob. Bob ichidagi bo'limni - belgisi bilan boshlang. Kirish, xulosa va adabiyotlar o'zi qo'shiladi."),
-    xato, el("div", {class: "yakun"}, el("button", {class: "tugma", "data-kut": "Boshlanyapti…"}, "Ishni yozish, " + som(narx)), el("button", {type: "button", class: "havola", onclick: chiz}, "Boshidan boshlash"))),
-    el("aside", {}, el("p", {class: "nom"}, M.turlar[f.get("tur")].nom), el("p", {}, f.get("hajm") + ", " + M.tillar[f.get("til")]), el("p", {class: "xira", style: {"margin-top": "12px"}}, "Balansingiz: " + som(M.odam.balans))))))
+    xato, el("div", {class: "yakun"}, el("button", {class: "tugma", "data-kut": "Boshlanyapti…"}, narx ? "Ishni yozish, " + som(narx) : "Ishni yozish"), el("button", {type: "button", class: "havola", onclick: chiz}, "Boshidan boshlash"))),
+    el("aside", {}, el("p", {class: "nom"}, M.turlar[f.get("tur")].nom), el("p", {}, f.get("hajm") + ", " + M.tillar[f.get("til")]), !M.bepul && el("p", {class: "xira", style: {"margin-top": "12px"}}, "Balansingiz: " + som(M.odam.balans))))))
   asosiy.focus(); scrollTo(0, 0)
 }
 S.slayd = () => { xotira.tur = "slayd"; rejaliSahifa(["slayd"], "Slayd tayyorlash", "PowerPoint fayl chiqadi, har slaydda ma'ruzachi izohi bo'ladi.") }
@@ -381,7 +382,7 @@ S.profil = async () => {
   rl.addEventListener("change", async e => { await api("profil", {rol: e.target.value}); await yangila(); xabar("Saqlandi") })
   asosiy.replaceChildren(el("div", {class: "xona"}, el("h1", {}, o.login), el("div", {class: "tor-kir keng"},
     el("section", {class: "qism"}, rl),
-    el("section", {class: "qism"}, el("h2", {}, "Do'stingizni taklif qiling"), el("p", {style: {margin: "8px 0 14px"}}, `Do'stingiz shu havola orqali hisob ochib, birinchi marta balansini to'ldirsa, sizga ${som(M.taklif)} qo'shiladi.`), el("div", {class: "nusxa"}, maydon("Havolangiz", kir), el("button", {class: "tugma", onclick: async () => { try { await navigator.clipboard.writeText(hav); xabar("Havola nusxalandi") } catch { kir.focus(); kir.select() } }}, "Nusxalash")),
+    !M.bepul && el("section", {class: "qism"}, el("h2", {}, "Do'stingizni taklif qiling"), el("p", {style: {margin: "8px 0 14px"}}, `Do'stingiz shu havola orqali hisob ochib, birinchi marta balansini to'ldirsa, sizga ${som(M.taklif)} qo'shiladi.`), el("div", {class: "nusxa"}, maydon("Havolangiz", kir), el("button", {class: "tugma", onclick: async () => { try { await navigator.clipboard.writeText(hav); xabar("Havola nusxalandi") } catch { kir.focus(); kir.select() } }}, "Nusxalash")),
       el("p", {class: "xira", style: {"margin-top": "10px"}}, `Hisob ochganlar: ${r.dost}. Balans to'ldirganlar: ${r.faol}.`)),
     M.tgbot && el("section", {class: "qism"}, el("h2", {}, "Telegram"), el("p", {style: {margin: "8px 0 14px"}}, o.tg ? "Ulangan. Tayyor fayllar botga ham keladi, saytga /kod orqali kira olasiz." : "Ulasangiz, tayyor fayllar botga ham keladi va saytga parolsiz kira olasiz."),
       el("button", {class: "tugma ikki", onclick: async e => { try { const j = await api("profil", {tg: o.tg ? "uzish" : "ulash"}); if (j.havola) e.target.replaceWith(el("a", {class: "tugma", href: j.havola, target: "_blank", rel: "noopener"}, "Botni ochib, Start bosing")); else S.profil() } catch (y) { xabar(y.message) } }}, o.tg ? "Uzish" : "Telegramni ulash")),

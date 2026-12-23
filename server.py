@@ -114,7 +114,7 @@ def odam_json(o):
 @yollar.get("/api/malumot")
 async def malumot(q):
     o = baza.sessiya(q.cookies.get("s"))
-    return web.json_response({"odam": odam_json(o) if o else None, "karta": S.KARTA if o else "", "aloqa": S.ALOQA, "tgbot": tg.nom, "sayt": S.SAYT, "sovga": S.SOVGA, "taklif": S.TAKLIF, "tillar": S.TILLAR, "dizayn": S.DIZAYN,
+    return web.json_response({"odam": odam_json(o) if o else None, "karta": S.KARTA if o else "", "aloqa": S.ALOQA, "tgbot": tg.nom, "sayt": S.SAYT, "bepul": S.BEPUL, "kunlik": S.KUNLIK, "sovga": 0 if S.BEPUL else S.SOVGA, "taklif": S.TAKLIF, "tillar": S.TILLAR, "dizayn": S.DIZAYN,
                               "turlar": {k: {"nom": v["nom"], "hajm": [{"nom": h, "narx": S.narx(k, h), "kuchli": S.narx(k, h, "kuchli") if k in S.KUCHLI_TUR else None} for h in v["hajm"]]} for k, v in S.TURLAR.items()}})
 
 
@@ -221,7 +221,19 @@ def param_ol(j, turlar):
     return p
 
 
+def chek(o, tur):
+    """Bepul rejimdagi kunlik chek."""
+    if not S.BEPUL or o["admin"]:
+        return
+    n, k = baza.kunlik(o["id"])
+    if n >= S.KUNLIK:
+        raise Xato(f"Bot hozir bepul, shuning uchun bir kunda {S.KUNLIK} ta ish tayyorlash mumkin. Ertaga davom eting.", 429)
+    if tur == "kurs" and k >= S.KUNLIK_KURS:
+        raise Xato(f"Kurs ishi kuniga {S.KUNLIK_KURS} ta. Ertaga yana tayyorlashingiz mumkin, boshqa ishlar hozir ham ochiq.", 429)
+
+
 def pul_bor(o, p):
+    chek(o, p["tur"])
     n = 0 if o["admin"] else S.narx(p["tur"], p["hajm"], p["tarif"])     # sayt egasi o'z kaliti hisobidan ishlatadi
     if o["balans"] < n:
         raise Xato(f"Balans yetarli emas: narxi {n:,} so'm, balansda {o['balans']:,} so'm.".replace(",", " "), 402)
@@ -322,7 +334,7 @@ async def reja_tuz(p, koz, matnlar, ozim=False):
                 boblar = boblar[:S.TURLAR["slayd"]["hajm"][p["hajm"]][0] - 1]
     except miya.MiyaXato as e:
         logging.warning("reja: %s", e)
-        raise Xato(sabab(e, "Reja tuzilmadi. Birozdan keyin qayta urinib ko'ring.") + " Pul yechilmadi.", 502)
+        raise Xato(sabab(e, "Reja tuzilmadi. Birozdan keyin qayta urinib ko'ring.") + ("" if S.BEPUL else " Pul yechilmadi."), 502)
     return mat, boblar
 
 
@@ -363,7 +375,7 @@ def ishga_tushir(o, p, ishchi, sozlama=None):
         except Exception as e:
             logging.exception("ish %s", i)
             yol.unlink(missing_ok=True)
-            baza.ish_bekor(i, sabab(e, "Ish tayyor bo'lmadi.") + " Pul balansga qaytdi.")
+            baza.ish_bekor(i, sabab(e, "Ish tayyor bo'lmadi.") + (" Pul balansga qaytdi." if narx else ""))
         finally:
             band.discard(o["id"])
     t = asyncio.create_task(yur())

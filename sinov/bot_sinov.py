@@ -172,6 +172,27 @@ async def main():
         await yoz(1, t)
     await bos(1, "hajm:0")
     assert "eskirgan" in oxir()
+    # bepul rejim: egasi yoqadi, oddiy odamga kunlik chek ishlaydi
+    await yoz(1, "/bepul")
+    assert not S.BEPUL
+    await yoz(2, "/bepul")
+    assert S.BEPUL
+    await yoz(20, "/start")
+    assert "bepul" in oxir() and "Balans" not in str(log[-1])
+    for n in range(S.KUNLIK):
+        assert await ish(20, "slayd") == 1, oxir()
+    assert bal(20) == S.SOVGA and "so'm" not in "".join(t.get("text", "") for _, t in log[-20:])
+    assert await ish(20, "dars") == 0 and "Ertaga" in oxir()
+    await yoz(21, "/start")
+    assert await ish(21, "kurs") == 1 and await ish(21, "kurs") == 0 and await ish(21, "dars") == 1
+    for n in range(S.KUNLIK + 1):
+        assert await ish(2, "slayd") == 1
+    await yoz(20, "💡 Testga javob")
+    await yoz(20, "2+2")
+    await bos(20, "javob")
+    assert "Ertaga" in oxir()
+    await yoz(2, "/pullik")
+    assert not S.BEPUL and "4 490" in (await yoz(20, "/yordam") or oxir())
     n = len(log)
     await bot.yangilanish({"message": {"chat": {"id": -1, "type": "group"}, "from": {"id": 1}, "text": "salom"}})
     assert len(log) == n

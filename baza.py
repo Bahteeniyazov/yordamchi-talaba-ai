@@ -25,6 +25,7 @@ def ulan():
     CREATE TABLE IF NOT EXISTS toldirish(id INTEGER PRIMARY KEY, odam INTEGER, summa INTEGER, holat TEXT, vaqt REAL);
     CREATE TABLE IF NOT EXISTS urinish(kalit TEXT PRIMARY KEY, ish INTEGER, ism TEXT, ismk TEXT, n INTEGER DEFAULT 0, javob TEXT DEFAULT '[]', savol_vaqt REAL, boshi REAL, tugadi REAL, ball INTEGER DEFAULT 0, ochdi INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS tgkod(kod TEXT PRIMARY KEY, odam INTEGER, tur TEXT, muddat REAL);
+    CREATE TABLE IF NOT EXISTS sozlash(k TEXT PRIMARY KEY, v TEXT);
     CREATE INDEX IF NOT EXISTS ish_odam ON ish(odam, id);
     CREATE INDEX IF NOT EXISTS urinish_ish ON urinish(ish);
     """)
@@ -35,6 +36,9 @@ def ulan():
     _c.execute("CREATE UNIQUE INDEX IF NOT EXISTS toldirish_charge ON toldirish(charge)")
     _c.execute("CREATE UNIQUE INDEX IF NOT EXISTS odam_tg ON odam(tg)")
     _c.execute("CREATE UNIQUE INDEX IF NOT EXISTS odam_taklif ON odam(taklif_kod)")
+    b = bitta("SELECT v FROM sozlash WHERE k='bepul'")
+    if b:
+        S.BEPUL = b["v"] == "1"
     if S.ADMIN_LOGIN and S.ADMIN_PAROL:
         _c.execute("INSERT OR IGNORE INTO odam(login,parol,vaqt) VALUES(?,?,?)", (S.ADMIN_LOGIN, xesh(S.ADMIN_PAROL), time.time()))
         _c.execute("UPDATE odam SET admin=(login=?)", (S.ADMIN_LOGIN,))
@@ -115,7 +119,7 @@ def ish_bekor(i, izoh):
 
 def uzilganlar():
     for x in hammasi("SELECT id FROM ish WHERE holat='jarayonda'"):
-        ish_bekor(x["id"], "Server qayta ishga tushdi. Pul balansga qaytdi, qaytadan boshlang.")
+        ish_bekor(x["id"], "Server qayta ishga tushdi, qaytadan boshlang. Pul yechilgan bo'lsa, balansga qaytdi.")
 
 def havola(i):
     _c.execute("UPDATE ish SET havola=? WHERE id=? AND havola IS NULL", (secrets.token_urlsafe(9), i))
@@ -250,3 +254,12 @@ def stars_qaytdi(charge):
 
 def pul(uid, summa):
     _c.execute("UPDATE odam SET balans=MAX(0,balans+?) WHERE id=?", (summa, uid))
+
+def bepul_qil(ha):
+    S.BEPUL = ha
+    _c.execute("INSERT INTO sozlash VALUES('bepul',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", ("1" if ha else "0",))
+
+def kunlik(uid):
+    """Oxirgi 24 soatda boshlangan ishlar: (jami, kurs ishi). Chiqmaganlari hisoblanmaydi."""
+    x = bitta("SELECT COUNT(*) n, COALESCE(SUM(tur='kurs'),0) k FROM ish WHERE odam=? AND holat<>'xato' AND vaqt>?", uid, time.time() - 86400)
+    return x["n"], x["k"]

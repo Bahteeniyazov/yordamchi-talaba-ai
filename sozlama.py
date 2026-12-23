@@ -25,6 +25,10 @@ HOST = os.getenv("HOST", "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 MALUMOT = Path(os.getenv("MALUMOT", str(PAPKA / "malumot")))   # baza va tayyor fayllar
 
+BEPUL = os.getenv("BEPUL", "1") == "1"  # boshlang'ich holat; keyin botda /bepul va /pullik bilan almashtiriladi
+KUNLIK = 5              # bepul rejimda bir odamga 24 soatda nechta ish
+KUNLIK_KURS = 1         # shundan nechtasi kurs ishi
+
 SOVGA = 2000            # yangi foydalanuvchiga sovg'a, so'm
 TAKLIF = 1000           # taklif qilingan do'st birinchi marta balans to'ldirsa, taklif qilganga beriladi
 KUCHLI = 1.5            # "Kuchli" tarif narxi standartdan necha barobar
@@ -51,6 +55,8 @@ TILLAR = {"uz": "O'zbek (lotin)", "uzk": "O'zbek (kirill)", "kaa": "Qoraqalpoq (
 
 
 def narx(tur, hajm, tarif="standart"):
+    if BEPUL:
+        return 0
     n = TURLAR[tur]["hajm"][hajm][1]
     return int(round(n * KUCHLI, -2)) - 10 if tarif == "kuchli" and tur in KUCHLI_TUR else n
 

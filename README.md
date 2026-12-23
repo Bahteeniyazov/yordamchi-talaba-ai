@@ -49,6 +49,7 @@ python sinov/sinov.py    # avtomatik sinov
 
 ## Sozlash
 
+- Bepul yoki pullik: egasi botda `/bepul` va `/pullik` yozadi. Bepul rejimda har odamga kunlik chek (`KUNLIK`, `KUNLIK_KURS`)
 - Narx, hajm va dizaynlar: `sozlama.py`
 - Slayd rasmlari: `PEXELS_KEY` bo'lsa Pexels, bo'lmasa Wikimedia Commons
 - Telegram: `TG_TOKEN`. Boshqa dasturda ishlayotgan bot tokenini qo'ymang
