@@ -65,7 +65,7 @@ def betlar(docx, sarlavhalar, papka):
     try:
         with _pdf_och(_ofis(docx, "pdf", papka)) as d:
             bet = ["".join(b.get_text().split()) for b in d]
-    except KonvertXato:
+    except Exception:                # bet raqami chiqmasa ham ish tayyor bo'lsin
         return None
     birinchi = "".join(sarlavhalar[0].split())
     # mundarija keyingi betga o'tishi mumkin, shuning uchun kirish betini boshidagi so'zdan topamiz
