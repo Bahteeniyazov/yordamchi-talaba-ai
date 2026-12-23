@@ -1,0 +1,5 @@
+.env
+malumot/
+__pycache__/
+venv/
+*.pyc
